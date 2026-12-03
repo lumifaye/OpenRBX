@@ -72,6 +72,7 @@ public:
 	/** the 2007 client only uses scripts for a couple of effect materials. the
 	    parser keeps names and skips the rest, which is all the wasm pass needs */
 	void parseScript(DataStream* stream, const String& groupName = ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME);
+	void parseScript(const std::shared_ptr<DataStream>& stream, const String& groupName = ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME);
 
 	void setActiveScheme(const String& schemeName) { mActiveScheme = schemeName; }
 	const String& getActiveScheme(void) const { return mActiveScheme; }
