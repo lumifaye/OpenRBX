@@ -120,6 +120,21 @@ public:
 	bool mTextureSet = false;
 	int mWidth = 1;
 	int mHeight = 1;
+
+private:
+	void beginVertexCapture();
+	void capturePositions(const class VAR& v);
+	void captureNormals(const class VAR& v);
+	void captureColours(const class VAR& v);
+	void captureTexCoords(const class VAR& v);
+	void sendIndices(Primitive primitive, int numIndices, const void* indices, bool indices32);
+
+	const float* mCapturePositions = nullptr;
+	const float* mCaptureNormals = nullptr;
+	const unsigned char* mCaptureColours = nullptr;
+	const float* mCaptureTexCoords = nullptr;
+	size_t mCaptureColourSize = 4;
+	int mCaptureCount = 0;
 };
 
 } // namespace G3D
