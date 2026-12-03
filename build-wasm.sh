@@ -24,12 +24,11 @@ if [ "$1" != "-l" ] && [ "$1" != "--link" ]; then
     grep -o 'Client/[^ )]*\.cpp' >> "$LISTS/net.txt"
   # the strcasecmp shims raknet expects every non windows build to provide
   echo Client/Network/raknet30/Source/LinuxStrings.cpp >> "$LISTS/net.txt"
+  # crash reporting is windows only
+  grep -v 'CrashReporter' "$LISTS/net.txt" > "$LISTS/net.tmp" && mv "$LISTS/net.tmp" "$LISTS/net.txt"
 
-  # renderlib files that only touch math and the g3d core
+  # the rest of renderlib pulls in GLG3D, which needs a real GL context
   printf '%s\n' \
-    Client/Rendering/RenderLib/EffectSettings.cpp \
-    Client/Rendering/RenderLib/Material.cpp \
-    Client/Rendering/RenderLib/Mesh.cpp \
     Client/Rendering/RenderLib/Profiler.cpp \
     Client/Rendering/RenderLib/RenderStats.cpp \
     Client/Rendering/RenderLib/TextureProxy.cpp > "$LISTS/renderlib.txt"
