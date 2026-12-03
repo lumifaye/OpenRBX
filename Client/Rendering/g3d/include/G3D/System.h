@@ -324,6 +324,13 @@ private:
         return __rdtsc();
     }
 
+#elif defined(G3D_WASM)
+
+    // wasm has no rdtsc; a high resolution timer stands in for the cycle counter
+    inline uint64 System::getCycleCount() {
+        return (uint64) (getTick() * 1000000.0);
+    }
+
 #elif (defined(G3D_LINUX) || defined(G3D_MINGW32))
 
     inline uint64 System::getCycleCount() {
