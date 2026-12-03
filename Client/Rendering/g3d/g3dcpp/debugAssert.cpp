@@ -16,6 +16,7 @@
 #endif
 #include "G3D/format.h"
 #include "G3D/prompt.h"
+#include <cstdlib>
 #include <string>
 #include "G3D/debugPrintf.h"
 #include "G3D/Log.h"
