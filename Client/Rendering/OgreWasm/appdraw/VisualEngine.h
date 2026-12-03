@@ -92,6 +92,9 @@ public:
 	Camera* getCamera() const { return m_camera; }
 	RenderWindow* getRenderWindow() const { return m_renderWindow; }
 
+	/** the page drives the aspect ratio as the canvas resizes */
+	void setViewportSize(int width, int height);
+
 	FrameRateManager& getFrameRateManager() { return m_frameRateManager; }
 
 	SubMesh* createSubMesh(MeshPtr& mesh, const unsigned short* indices16, const unsigned int* indices32,

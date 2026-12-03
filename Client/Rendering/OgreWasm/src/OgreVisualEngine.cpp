@@ -247,6 +247,21 @@ RbxSubMesh* VisualEngine::createRbxSubMesh(const float* positions, size_t vertex
 	return subMesh;
 }
 
+void VisualEngine::setViewportSize(int width, int height)
+{
+	if (m_camera == nullptr) {
+		return;
+	}
+
+	if (height > 0) {
+		m_camera->setAspectRatio((float) width / (float) height);
+	}
+
+	if (m_viewport != nullptr) {
+		m_viewport->setDimensions(0.0f, 0.0f, 1.0f, 1.0f);
+	}
+}
+
 void VisualEngine::attachToCanvas(int width, int height)
 {
 	m_renderWindow = ogreRoot != nullptr ? ogreRoot->getAutoCreatedWindow() : nullptr;
