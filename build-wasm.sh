@@ -45,7 +45,7 @@ if [ "$1" != "-l" ] && [ "$1" != "--link" ]; then
     local src=$1 extra=$2 name dir=/usr/local/build/openrbx-wasm/obj
     name=$(echo "$src" | sed 's|/|_|g'); name=${name%.*}
     if ! emcc -c -DNDEBUG -D_LIB -DG3D_DEBUG_NOGUI -DNO_SSE -UEMMAIN -sUSE_ZLIB=1 \
-        -std=c++23 -O1 -w \
+        -std=c++20 -O1 -w \
         -IClient/App/include -IClient/Network/include -IClient/RbxView/include -IClient/RbxViewBase \
         -IClient/Rendering/RenderLib/include -IClient/Rendering/AppDraw/include -IClient/RbxGraphics/include \
         -IClient/Network/raknet30/Source -IClient/Rendering/g3d/include -IClient/App/lua-5.1.1/src -I3rdparty/stb \
@@ -72,7 +72,7 @@ rm -f "$OBJ"/*.c.o "$OBJ"/*.cpp.o
 rm -f "$OBJ"/Client_RbxView_web_*.o
 for web in WebInput WebPlay WebScene WebMain; do
   emcc -c -DNDEBUG -D_LIB -DG3D_DEBUG_NOGUI -DNO_SSE -UEMMAIN -sUSE_ZLIB=1 \
-    -std=c++23 -O1 -w \
+    -std=c++20 -O1 -w \
     -IClient/App/include -IClient/Network/include -IClient/RbxView/include -IClient/RbxViewBase \
     -IClient/Rendering/RenderLib/include -IClient/Rendering/AppDraw/include -IClient/RbxGraphics/include \
     -IClient/Network/raknet30/Source -IClient/Rendering/g3d/include -IClient/App/lua-5.1.1/src -I3rdparty/stb \
