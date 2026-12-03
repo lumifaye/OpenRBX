@@ -18,6 +18,12 @@ WordList::~WordList() = default;
 
 WordList::WordList()
 {
+	// same story as safechat: without the content pack there is no word
+	// list to read, and an empty list simply filters nothing
+	if (!ContentProvider::singleton().hasContent(ContentId::fromAssets("Fonts\\diogenes.fnt"))) {
+		return;
+	}
+
 	std::string fileName = ContentProvider::singleton().getAssetFile("Fonts\\diogenes.fnt");
 	std::ifstream file(fileName.c_str());
 	std::string line;
