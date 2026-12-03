@@ -21,6 +21,11 @@ MaterialManager* MaterialManager::getSingletonPtr(void)
 	return &getSingleton();
 }
 
+void MaterialManager::parseScript(const std::shared_ptr<DataStream>& streamPtr, const String& groupName)
+{
+	parseScript(streamPtr.get(), groupName);
+}
+
 void MaterialManager::parseScript(DataStream* stream, const String& groupName)
 {
 	if (stream == nullptr) {
