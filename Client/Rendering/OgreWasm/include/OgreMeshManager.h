@@ -19,6 +19,18 @@ public:
 		return mesh;
 	}
 
+	typedef std::pair<MeshPtr, bool> MeshPtrAndCreated;
+
+	MeshPtrAndCreated createOrRetrieve(const String& name,
+		const String& groupName = ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME)
+	{
+		std::map<String, MeshPtr>::iterator found = mMeshes.find(name);
+		if (found != mMeshes.end()) {
+			return MeshPtrAndCreated(found->second, false);
+		}
+		return MeshPtrAndCreated(create(name, groupName), true);
+	}
+
 	MeshPtr load(const String& name, const String& groupName = ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME)
 	{
 		std::map<String, MeshPtr>::iterator found = mMeshes.find(name);
