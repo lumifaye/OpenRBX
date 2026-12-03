@@ -409,12 +409,12 @@
 
   function sendKey(event, down) {
     if (!running) return;
+    // escape is left to the browser: it releases pointer lock, and forwarding
+    // it would also hit the engine's pause accelerator with no way back
+    if (event.key === 'Escape') return;
     var key = event.key.length === 1 ? event.key.toLowerCase().charCodeAt(0) :
-      ({ ' ': 32, ArrowUp: 273, ArrowDown: 274, ArrowRight: 275, ArrowLeft: 276, Escape: 27 }[event.key] || 0);
+      ({ ' ': 32, ArrowUp: 273, ArrowDown: 274, ArrowRight: 275, ArrowLeft: 276 }[event.key] || 0);
     if (key === 32) event.preventDefault();
-    if (event.key === 'Escape') {
-      document.exitPointerLock();
-    }
     if (!key) return;
     Module.ccall('rbx_key', '', ['number', 'number', 'number', 'number', 'number'],
       [key, down ? 1 : 0, event.shiftKey ? 1 : 0, event.ctrlKey ? 1 : 0, event.altKey ? 1 : 0]);
@@ -443,11 +443,10 @@
 
   canvas.addEventListener('mousedown', function (event) {
     if (!running) return;
-    if (!pointerLocked) {
-      requestPlay();
-      return;
-    }
+    // move the button through either way, so holding right still enters
+    // mouselook on the very click that grabs the mouse
     Module.ccall('rbx_pointer_button', '', ['number', 'number'], [1, event.button]);
+    if (!pointerLocked) requestPlay();
   });
   window.addEventListener('mouseup', function (event) {
     if (!running) return;
