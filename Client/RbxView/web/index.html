@@ -486,6 +486,27 @@
     return camera;
   }
 
+  function inView(part, viewProj) {
+    var box = part.corners;
+    var minX = 1, maxX = -1, minY = 1, maxY = -1, minZ = 1, maxZ = -1;
+    for (var corner = 0; corner < 8; corner++) {
+      var x = box[corner * 3], y = box[corner * 3 + 1], z = box[corner * 3 + 2];
+      var cx = viewProj[0] * x + viewProj[4] * y + viewProj[8] * z + viewProj[12];
+      var cy = viewProj[1] * x + viewProj[5] * y + viewProj[9] * z + viewProj[13];
+      var cz = viewProj[2] * x + viewProj[6] * y + viewProj[10] * z + viewProj[14];
+      var cw = viewProj[3] * x + viewProj[7] * y + viewProj[11] * z + viewProj[15];
+      if (cw < 0.1) continue;
+      cx /= cw; cy /= cw; cz /= cw;
+      if (cx < minX) minX = cx;
+      if (cx > maxX) maxX = cx;
+      if (cy < minY) minY = cy;
+      if (cy > maxY) maxY = cy;
+      if (cz < minZ) minZ = cz;
+      if (cz > maxZ) maxZ = cz;
+    }
+    return maxX > -1.05 && minX < 1.05 && maxY > -1.05 && minY < 1.05 && minZ < 1.05;
+  }
+
   function drawScene() {
     var width = Math.max(1, Math.floor(canvas.clientWidth * (window.devicePixelRatio || 1)));
     var height = Math.max(1, Math.floor(canvas.clientHeight * (window.devicePixelRatio || 1)));
@@ -537,6 +558,7 @@
     for (var i = 0; i < scene.parts.length; i++) {
       var part = scene.parts[i];
       if (part.transparency > 0.99) continue;
+      if (!inView(part, viewProj)) continue;
       (part.transparency > 0.01 ? seeThrough : clear).push(part);
     }
 
