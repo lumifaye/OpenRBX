@@ -8,6 +8,7 @@
 #include "humanoid/Humanoid.h"
 #include "network/Player.h"
 #include "network/Players.h"
+#include "security/SecurityContext.h"
 #include "util/ContentProvider.h"
 #include "util/Profiling.h"
 #include "v8datamodel/Camera.h"
@@ -15,6 +16,7 @@
 #include "v8datamodel/ModelInstance.h"
 #include "v8datamodel/PartInstance.h"
 #include "v8datamodel/SpawnLocation.h"
+#include "v8datamodel/UserController.h"
 #include "v8datamodel/Workspace.h"
 #include "v8datamodel/factoryregistration.h"
 #include "v8xml/SerializerV2.h"
@@ -102,6 +104,7 @@ void WebPlay::createInput()
 {
 	if (dataModel && !input) {
 		input = std::make_unique<WebInput>(dataModel.get());
+		dataModel->create<ControllerService>()->setHardwareDevice(input.get());
 	}
 }
 
@@ -174,9 +177,14 @@ void WebPlay::createCharacter()
 	humanoid->buildJoints();
 
 	// a client session always has a players service, and the whole controller
-	// stack hangs off the local player it holds
-	Network::Players* players = dataModel->create<Network::Players>();
-	players->createLocalPlayer(1);
+	// stack hangs off the local player it holds. creating a Player needs a
+	// trusted host identity, which is what this entry point is.
+	Network::Players* players = nullptr;
+	{
+		Security::Impersonator impersonator(Security::CmdLine);
+		players = dataModel->create<Network::Players>();
+		players->createLocalPlayer(1);
+	}
 
 	Network::Player* player = players->getLocalPlayer();
 	player->setCharacter(character.get());
