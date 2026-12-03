@@ -10,6 +10,8 @@
 #include "G3D/GThread.h"
 #include "G3D/debugAssert.h"
 
+#include <cstdlib>
+
 
 namespace G3D {
 
