@@ -69,6 +69,41 @@ public:
 	G3D::Vector2 getSize() const override { return guiImageDraw.getImageSize(); }
 };
 
+// an image button whose art the client drew itself, for builds that run
+// without the downloaded Textures folder
+class PaintedImageButton : public ImageButton
+{
+private:
+	G3D::Color4 face;
+	G3D::Color4 edge;
+
+public:
+	PaintedImageButton(Verb* verb, const std::string& name, const G3D::Color4& face, const G3D::Color4& edge)
+		: ImageButton(nullptr, verb, name), face(face), edge(edge)
+	{
+	}
+
+	void render2d(Adorn* adorn) override;
+};
+
+// a palette plate with no verb behind it: it still holds the classic spot in
+// the layout, but pressing it does nothing, which is what a host that does
+// not implement the verb should show
+class InertImageButton : public ImageButton
+{
+public:
+	InertImageButton(const std::string& name, const G3D::Color4& face, const G3D::Color4& edge)
+		: ImageButton(nullptr, nullptr, name), face(face), edge(edge)
+	{
+	}
+
+	void render2d(Adorn* adorn) override;
+
+private:
+	G3D::Color4 face;
+	G3D::Color4 edge;
+};
+
 } // namespace RBX
 
 #endif // GUI_BUTTON_H
