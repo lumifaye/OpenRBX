@@ -2,6 +2,7 @@
 #define OGRE_RENDERQUEUELISTENER_H
 
 #include "OgrePrerequisites.h"
+#include "OgreRenderQueue.h"
 
 namespace Ogre {
 
