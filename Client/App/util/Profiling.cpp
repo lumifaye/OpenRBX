@@ -51,6 +51,18 @@ ThreadHandle currentThread()
 	return pthread_self();
 }
 
+#if defined(__EMSCRIPTEN__)
+// the browser exposes no per-thread cpu clock, so the cpu times stay empty and
+// the wall clock mark timing carries the profile
+static bool getThreadTimes(pthread_t thread, std::int64_t& kernel, std::int64_t& user)
+{
+	(void) thread;
+	(void) kernel;
+	(void) user;
+	return false;
+}
+#else
+
 static bool getThreadTimes(ThreadHandle thread, std::int64_t& kernel, std::int64_t& user)
 {
 	if (pthread_equal(thread, pthread_self())) {
@@ -82,6 +94,7 @@ static bool getThreadTimes(ThreadHandle thread, std::int64_t& kernel, std::int64
 
 	return true;
 }
+#endif
 
 #endif
 
