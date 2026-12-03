@@ -43,7 +43,7 @@ public:
 	virtual ~SceneManager();
 
 	const String& getName(void) const { return mName; }
-	const String& getTypeName(void) const { return mTypeName; }
+	virtual const String& getTypeName(void) const { return mTypeName; }
 
 	virtual SceneNode* getRootSceneNode(void) { return mRootSceneNode; }
 	virtual SceneNode* createSceneNode(void);
@@ -62,9 +62,9 @@ public:
 
 	virtual Light* createLight(const String& name);
 	virtual Light* getLight(const String& name) const;
-	virtual bool hasLight(const String& name) const;
+	virtual bool hasLight(const String& name) const { return getLight(name) != nullptr; }
 	virtual void destroyLight(Light* light);
-	virtual void destroyLight(const String& name);
+	virtual void destroyLight(const String& name) { destroyLight(getLight(name)); }
 	virtual void destroyAllLights(void);
 	const LightList& getLights(void) const { return mLights; }
 	bool isLightInScene(const String& name) const { return hasLight(name); }
@@ -77,6 +77,7 @@ public:
 	virtual void destroyEntity(const String& name);
 
 	virtual void clearScene(void);
+	virtual void setViewport(Viewport* vp) { mViewport = vp; }
 
 	virtual const String& getAmbientLight(void) const;
 	virtual void setAmbientLight(const ColourValue& colour) { mAmbient = colour; }
