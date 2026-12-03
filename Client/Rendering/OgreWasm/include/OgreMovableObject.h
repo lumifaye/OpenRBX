@@ -4,6 +4,7 @@
 #include "OgreAxisAlignedBox.h"
 #include "OgrePrerequisites.h"
 #include "OgreQuaternion.h"
+#include "OgreMovableObjectFactory.h"
 #include "OgreVector3.h"
 #include "OgreSphere.h"
 
