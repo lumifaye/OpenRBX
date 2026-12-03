@@ -9,8 +9,14 @@ namespace Ogre {
 class MeshManager
 {
 public:
-	static MeshManager& getSingleton(void);
-	static MeshManager* getSingletonPtr(void);
+	/** there is one mesh table per page, created on first use */
+	static MeshManager& getSingleton(void)
+	{
+		static MeshManager instance;
+		return instance;
+	}
+
+	static MeshManager* getSingletonPtr(void) { return &getSingleton(); }
 
 	MeshPtr create(const String& name, const String& groupName = ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME)
 	{

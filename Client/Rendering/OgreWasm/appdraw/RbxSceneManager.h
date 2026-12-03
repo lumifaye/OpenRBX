@@ -45,6 +45,9 @@ public:
 
 	static const String FACTORY_TYPE_NAME;
 
+	/** without this the root would see the base class name and never match */
+	const String& getTypeName() const override { return FACTORY_TYPE_NAME; }
+
 	SceneManager* createInstance(const String& instanceName) override;
 	void destroyInstance(SceneManager* instance) override;
 };

@@ -52,6 +52,9 @@ public:
 		mParentNode = parent;
 	}
 
+	/** the factory path names an instance after it is built */
+	void setFactoryName(const String& name) { mName = name; }
+
 	SceneNode* getParentNode(void) const { return mParentNode; }
 	virtual void setCastShadows(bool enabled) { mCastShadows = enabled; }
 

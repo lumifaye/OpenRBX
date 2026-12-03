@@ -12,6 +12,8 @@ namespace Ogre {
 class Entity : public MovableObject
 {
 public:
+	typedef std::vector<SubEntity*> SubEntityList;
+
 	Entity(SceneManager* creator, const MeshPtr& mesh, const String& name)
 		: mCreator(creator), mMesh(mesh)
 	{
@@ -27,6 +29,19 @@ public:
 	}
 
 	const MeshPtr& getMesh(void) const { return mMesh; }
+
+protected:
+	/** replaces the sub entity list, which RbxEntity rebuilds with its own */
+	void clearBaseSubEntities(void)
+	{
+		mSubEntities.clear();
+	}
+
+	void setMeshPtr(const MeshPtr& mesh) { mMesh = mesh; }
+
+	SubEntityList& baseSubEntities(void) { return mSubEntities; }
+
+public:
 	const String& getMeshName(void) const { return mMesh->getName(); }
 
 	void setMaterialName(const String& name) { mMaterialName = name; }
@@ -99,7 +114,7 @@ private:
 
 	SceneManager* mCreator = nullptr;
 	MeshPtr mMesh;
-	std::vector<SubEntity*> mSubEntities;
+	SubEntityList mSubEntities;
 	String mMaterialName;
 	MaterialPtr mMaterial;
 };

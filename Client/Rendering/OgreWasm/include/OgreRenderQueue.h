@@ -6,6 +6,9 @@
 
 namespace Ogre {
 
+class Renderable;
+class MovableObject;
+
 enum RenderQueueGroupID
 {
 	RENDER_QUEUE_BACKGROUND = 0,
@@ -19,6 +22,7 @@ enum RenderQueueGroupID
 struct RenderQueueItem
 {
 	MovableObject* object = nullptr;
+	Renderable* renderable = nullptr;
 	SceneNode* parentNode = nullptr;
 	Real distance = 0.0f;
 	uint8 group = RENDER_QUEUE_MAIN;
@@ -37,6 +41,21 @@ public:
 		RenderQueueItem item;
 		item.object = object;
 		item.parentNode = object->getParentNode();
+		item.group = group;
+		mItems.push_back(item);
+	}
+
+	/** sub entities are renderables, not movable objects, so they queue through
+	    their own entry point */
+	void addRenderable(Renderable* renderable, uint8 group, MovableObject* owner)
+	{
+		if (renderable == nullptr || owner == nullptr) {
+			return;
+		}
+		RenderQueueItem item;
+		item.object = owner;
+		item.renderable = renderable;
+		item.parentNode = owner->getParentNode();
 		item.group = group;
 		mItems.push_back(item);
 	}

@@ -21,7 +21,10 @@ public:
 	virtual ~SceneManagerFactory() {}
 
 	static const String FACTORY_TYPE_NAME;
-	const String& getTypeName(void) const { return FACTORY_TYPE_NAME; }
+
+	/** virtual so a factory reports its own type: each one declares its own
+	    FACTORY_TYPE_NAME, and the base one would otherwise shadow it */
+	virtual const String& getTypeName(void) const { return FACTORY_TYPE_NAME; }
 
 	virtual SceneManager* createInstance(const String& instanceName) = 0;
 	virtual void destroyInstance(SceneManager* instance) = 0;
