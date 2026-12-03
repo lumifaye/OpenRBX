@@ -108,6 +108,22 @@ void appendPart(std::string& out, PartInstance* part, bool& first)
 			appendNumber(out, cframe.rotation[row][column]);
 		}
 	}
+	out += "],\"corners\":[";
+	for (int corner = 0; corner < 8; ++corner) {
+		const G3D::Vector3 point = cframe.pointToWorldSpace(G3D::Vector3(
+			(corner & 1) ? size.x : -size.x,
+			(corner & 2) ? size.y : -size.y,
+			(corner & 4) ? size.z : -size.z
+		) * 0.5f);
+		if (corner != 0) {
+			out += ',';
+		}
+		appendNumber(out, point.x);
+		out += ',';
+		appendNumber(out, point.y);
+		out += ',';
+		appendNumber(out, point.z);
+	}
 	out += "],\"color\":\"#";
 	char hex[8];
 	const int red = static_cast<int>(std::clamp(color.r, 0.0f, 1.0f) * 255.0f);
