@@ -240,7 +240,11 @@ void glMultMatrix(const CoordinateFrame& cf);
 /** Platform independent version of 
     wglGetProcAddress/glXGetProcAddress/NSGLGetProcAddress */
 inline void * glGetProcAddress(const char * name){
-    #if defined(G3D_EGL)
+    #if defined(G3D_WASM)
+        // wasm never resolves pointers, the entry points are linked directly
+        (void)name;
+        return nullptr;
+    #elif defined(G3D_EGL)
 	    return (void *)eglGetProcAddress(name);
     #elif defined(G3D_WIN32)
 	    return (void *)wglGetProcAddress(name);
