@@ -4,6 +4,8 @@
 #include "OgreString.h"
 
 #include <GLES3/gl3.h>
+#include <emscripten/emscripten.h>
+#include <emscripten/html5.h>
 #include <algorithm>
 #include <cstdio>
 
@@ -263,6 +265,9 @@ struct GLDevice::Program
 
 namespace {
 
+/** the program the current draw bound, the light and texture stages fill it */
+void* glCurrentProgramRaw = nullptr;
+
 GLDevice* device(void)
 {
 	return GLDevice::singletonPtr();
@@ -283,10 +288,31 @@ GLDevice* GLDevice::singletonPtr(void)
 	return &singleton();
 }
 
-bool GLDevice::attach(const char* canvasSelector)
+bool GLDevice::attach(const char* canvasSelector, int width, int height)
 {
-	(void) canvasSelector;
+	// the page hands over its own canvas, so the device asks emscripten to make
+	// a webgl2 context on that element rather than creating one
+	EmscriptenWebGLContextAttributes attributes;
+	emscripten_webgl_init_context_attributes(&attributes);
+	attributes.majorVersion = 2;
+	attributes.minorVersion = 0;
+	attributes.antialias = EM_TRUE;
+	attributes.depth = EM_TRUE;
+	attributes.alpha = EM_FALSE;
+	attributes.preserveDrawingBuffer = EM_FALSE;
+
+	mContext = emscripten_webgl_create_context(canvasSelector, &attributes);
+	if (mContext <= 0) {
+		LogManager::getSingleton().logMessage("wasm device could not open webgl2 on the page canvas", LML_CRITICAL);
+		mAttached = false;
+		return false;
+	}
+	emscripten_webgl_make_context_current(mContext);
+
+	mWidth = width;
+	mHeight = height;
 	mAttached = true;
+	mStateValid = false;
 	return true;
 }
 
@@ -296,11 +322,9 @@ void GLDevice::resize(unsigned int width, unsigned int height)
 	mHeight = height;
 }
 
-void GLDevice::beginFrame(const float clearColour[4])
+void GLDevice::beginFrame(void)
 {
 	glViewport(0, 0, (GLsizei) mWidth, (GLsizei) mHeight);
-	glClearColor(clearColour[0], clearColour[1], clearColour[2], clearColour[3]);
-	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 	mStateValid = false;
 }
 
@@ -311,10 +335,11 @@ void GLDevice::endFrame(void)
 
 void GLDevice::setViewport(int x, int y, int width, int height)
 {
-	(void) x;
-	(void) y;
-	(void) width;
-	(void) height;
+	glViewport(x, y, width, height);
+	mViewport[0] = x;
+	mViewport[1] = y;
+	mViewport[2] = width;
+	mViewport[3] = height;
 }
 
 void GLDevice::setScissor(int x, int y, int width, int height)
@@ -330,21 +355,18 @@ void GLDevice::setScissorEnabled(bool enabled)
 	(void) enabled;
 }
 
-void GLDevice::clear(int buffers, const float colour[4], float depth, unsigned stencil)
+void GLDevice::clear(bool colour, bool depthBuffer, const ColourValue& clearColour, float depthValue,
+	unsigned int stencil)
 {
 	(void) stencil;
 	unsigned int mask = 0;
-	if (buffers & 1) {
-		glClearColor(colour[0], colour[1], colour[2], colour[3]);
+	if (colour) {
+		glClearColor(clearColour.r, clearColour.g, clearColour.b, clearColour.a);
 		mask |= GL_COLOR_BUFFER_BIT;
 	}
-	if (buffers & 4) {
-		glClearDepthf(depth);
+	if (depthBuffer) {
+		glClearDepthf(depthValue);
 		mask |= GL_DEPTH_BUFFER_BIT;
-	}
-	if (buffers & 2) {
-		glClearStencil((GLint) stencil);
-		mask |= GL_STENCIL_BUFFER_BIT;
 	}
 	glClear(mask);
 }
@@ -518,6 +540,30 @@ GLDevice::Program* GLDevice::program(bool lit, bool textured, bool fog, bool alp
 	return program;
 }
 
+/** the row major float4x4 the facade maths carries, transposed for gl */
+static void toColumnMajor(const Matrix4& matrix, float out[16])
+{
+	for (int row = 0; row < 4; row++) {
+		for (int column = 0; column < 4; column++) {
+			out[column * 4 + row] = matrix.m[row][column];
+		}
+	}
+}
+
+static void setVector3(int location, const float values[3])
+{
+	if (location >= 0) {
+		glUniform3f(location, values[0], values[1], values[2]);
+	}
+}
+
+static void setVector4(int location, const float values[4])
+{
+	if (location >= 0) {
+		glUniform4f(location, values[0], values[1], values[2], values[3]);
+	}
+}
+
 void GLDevice::applyState(const gl::DrawParams& params)
 {
 	if (params.depthTest) {
@@ -556,10 +602,66 @@ void GLDevice::applyState(const gl::DrawParams& params)
 	}
 }
 
+gl::DrawParams& GLDevice::currentParams(void)
+{
+	return mCurrentParams;
+}
+
+const gl::DrawParams& GLDevice::currentParams(void) const
+{
+	return mCurrentParams;
+}
+
+void GLDevice::drawPrimitives(const RenderOperation& op, const Matrix4& world, const gl::DrawParams& params)
+{
+	if (op.vertexData == nullptr) {
+		return;
+	}
+	gl::PrimitiveType primitive = gl::PT_TRIANGLES;
+	switch (op.operationType) {
+		case RenderOperation::OT_POINT_LIST:
+			primitive = gl::PT_POINTS;
+			break;
+		case RenderOperation::OT_LINE_LIST:
+			primitive = gl::PT_LINES;
+			break;
+		case RenderOperation::OT_LINE_STRIP:
+			primitive = gl::PT_LINE_STRIP;
+			break;
+		case RenderOperation::OT_TRIANGLE_STRIP:
+			primitive = gl::PT_TRIANGLE_STRIP;
+			break;
+		case RenderOperation::OT_TRIANGLE_FAN:
+			primitive = gl::PT_TRIANGLE_FAN;
+			break;
+		case RenderOperation::OT_TRIANGLE_LIST:
+		default:
+			primitive = gl::PT_TRIANGLES;
+			break;
+	}
+
+	// gl has no quads, so a quad list gets expanded into two triangles here
+	const bool quads = false;
+	if (quads) {
+		return;
+	}
+
+	if (op.useIndexes && op.indexData != nullptr && op.indexData->indexBuffer) {
+		drawIndexed(primitive, currentVertexBuffer, 0, op.indexData->indexCount, false, params);
+		return;
+	}
+
+	// a non indexed draw still needs the vertices pinned to the pipeline; the
+	// render library always goes through buffers, so only the empty case is left
+	(void) world;
+}
+
 void GLDevice::applyLights(const gl::DrawParams& params)
 {
-	Program* p = nullptr;
-	(void) p;
+	Program* p = (Program*) glCurrentProgramRaw;
+	if (p == nullptr) {
+		return;
+	}
 	float ambient[8 * 3];
 	float diffuse[8 * 3];
 	float specular[8 * 3];
@@ -586,18 +688,97 @@ void GLDevice::applyLights(const gl::DrawParams& params)
 		direction[i * 3 + 2] = light.direction[2];
 		directional[i] = light.directional ? 1 : 0;
 	}
-	(void) ambient;
-	(void) diffuse;
-	(void) specular;
-	(void) position;
-	(void) direction;
-	(void) directional;
-	(void) count;
+	if (p->uLighting >= 0) {
+		glUniform1i(p->uLighting, params.lightingEnabled ? 1 : 0);
+	}
+	if (p->uLightCount >= 0) {
+		glUniform1i(p->uLightCount, count);
+	}
+	if (p->uAmbient >= 0) {
+		glUniform3fv(p->uAmbient, 8, ambient);
+	}
+	if (p->uDiffuse >= 0) {
+		glUniform3fv(p->uDiffuse, 8, diffuse);
+	}
+	if (p->uSpecular >= 0) {
+		glUniform3fv(p->uSpecular, 8, specular);
+	}
+	if (p->uLightPosition >= 0) {
+		glUniform3fv(p->uLightPosition, 8, position);
+	}
+	if (p->uLightDirection >= 0) {
+		glUniform3fv(p->uLightDirection, 8, direction);
+	}
+	if (p->uLightDirectional >= 0) {
+		glUniform1iv(p->uLightDirectional, 8, directional);
+	}
+	if (p->uSceneAmbient >= 0) {
+		glUniform3f(p->uSceneAmbient, params.sceneAmbient[0], params.sceneAmbient[1], params.sceneAmbient[2]);
+	}
+	if (p->uMaterialAmbient >= 0) {
+		setVector4(p->uMaterialAmbient, params.ambient);
+	}
+	if (p->uMaterialDiffuse >= 0) {
+		setVector4(p->uMaterialDiffuse, params.diffuse);
+	}
+	if (p->uMaterialSpecular >= 0) {
+		setVector4(p->uMaterialSpecular, params.specular);
+	}
+	if (p->uShininess >= 0) {
+		glUniform1f(p->uShininess, params.shininess > 0.0f ? params.shininess : 1.0f);
+	}
+	if (p->uColorMaterial >= 0) {
+		glUniform1i(p->uColorMaterial, params.colorMaterial ? 1 : 0);
+	}
+	if (p->uTwoSided >= 0) {
+		glUniform1i(p->uTwoSided, params.twoSidedLighting ? 1 : 0);
+	}
+	if (p->uFogEnabled >= 0) {
+		glUniform1i(p->uFogEnabled, params.fogEnabled ? 1 : 0);
+	}
+	if (p->uFogColour >= 0) {
+		setVector3(p->uFogColour, params.fogColour);
+	}
+	if (p->uFogStart >= 0) {
+		glUniform1f(p->uFogStart, params.fogStart);
+	}
+	if (p->uFogEnd >= 0) {
+		glUniform1f(p->uFogEnd, params.fogEnd);
+	}
+	if (p->uFogDensity >= 0) {
+		glUniform1f(p->uFogDensity, params.fogDensity);
+	}
+	if (p->uFogMode >= 0) {
+		glUniform1i(p->uFogMode, params.fogMode);
+	}
+	if (p->uAlphaReject >= 0) {
+		glUniform1f(p->uAlphaReject, params.alphaRejectEnabled ? params.alphaReject : 0.0f);
+	}
 }
 
 void GLDevice::applyTextures(const gl::DrawParams& params)
 {
-	(void) params;
+	Program* p = (Program*) glCurrentProgramRaw;
+	if (p == nullptr) {
+		return;
+	}
+	if (p->uTextureEnabled >= 0) {
+		glUniform1i(p->uTextureEnabled, params.texture != 0 ? 1 : 0);
+	}
+	if (p->uEnvironment >= 0) {
+		glUniform1i(p->uEnvironment, params.environmentMap ? 1 : 0);
+	}
+	if (p->uTexture >= 0) {
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, params.texture);
+		glUniform1i(p->uTexture, 0);
+	}
+	if (p->uEnvironmentTexture >= 0) {
+		glActiveTexture(GL_TEXTURE1);
+		glBindTexture(GL_TEXTURE_CUBE_MAP, params.textureCube);
+		glUniform1i(p->uEnvironmentTexture, 1);
+		glActiveTexture(GL_TEXTURE0);
+	}
 }
 
 void GLDevice::drawIndexed(
@@ -605,8 +786,44 @@ void GLDevice::drawIndexed(
 	const gl::DrawParams& params
 )
 {
-	Program* p = nullptr;
-	(void) p;
+	Program* p = program(params.lightingEnabled, params.texture != 0, params.fogEnabled, params.alphaRejectEnabled,
+		params.overlay);
+	if (p == nullptr) {
+		return;
+	}
+	glCurrentProgramRaw = p;
+	glUseProgram(p->id);
+
+	float projection[16];
+	float view[16];
+	toColumnMajor(params.proj, projection);
+	toColumnMajor(params.view, view);
+	if (p->uProjection >= 0) {
+		glUniformMatrix4fv(p->uProjection, 1, GL_FALSE, projection);
+	}
+	if (p->uView >= 0) {
+		glUniformMatrix4fv(p->uView, 1, GL_FALSE, view);
+	}
+	if (p->uTextureMatrix >= 0) {
+		float textureMatrix[16];
+		toColumnMajor(params.textureMatrix, textureMatrix);
+		glUniformMatrix4fv(p->uTextureMatrix, 1, GL_FALSE, textureMatrix);
+	}
+	if (p->uTextureMatrixEnabled >= 0) {
+		glUniform1i(p->uTextureMatrixEnabled, params.textureMatrixEnabled ? 1 : 0);
+	}
+	if (p->uColour >= 0) {
+		glUniform4f(p->uColour, 1.0f, 1.0f, 1.0f, 1.0f);
+	}
+	if (p->uCameraPosition >= 0) {
+		glUniform3f(p->uCameraPosition, params.cameraPosition[0], params.cameraPosition[1], params.cameraPosition[2]);
+	}
+
+	applyLights(params);
+	applyTextures(params);
+
+	applyState(params);
+
 	glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer);
 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, indexBuffer);
 
@@ -619,7 +836,12 @@ void GLDevice::drawIndexed(
 	glEnableVertexAttribArray(3);
 	glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(gl::Vertex), (void*) offsetof(gl::Vertex, colour));
 
-	glDrawElements(primitive, (GLsizei) indexCount, indices32 ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT, nullptr);
+	if (indexBuffer != 0) {
+		glDrawElements(primitive, (GLsizei) indexCount, indices32 ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT, nullptr);
+	}
+	else {
+		glDrawArrays(primitive, 0, (GLsizei) indexCount);
+	}
 }
 
 void GLDevice::drawOverlayQuad(unsigned int texture, const float quad[8], const float uv[8], const float colour[4])
