@@ -51,6 +51,7 @@ public:
 	VertexElementSemantic getSemantic(void) const { return mSemantic; }
 	unsigned short getIndex(void) const { return mIndex; }
 	size_t getSize(void) const;
+	static size_t getTypeSize(VertexElementType type);
 
 private:
 	unsigned short mSource;
