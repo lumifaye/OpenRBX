@@ -26,6 +26,7 @@ typedef uint32_t uint32;
 typedef int32_t int32;
 typedef size_t usize;
 typedef unsigned long ulong;
+typedef unsigned int ResourceHandle;
 
 typedef std::string String;
 typedef std::vector<String> StringVector;
