@@ -33,6 +33,32 @@ if [ "$1" != "-l" ] && [ "$1" != "--link" ]; then
     Client/Rendering/RenderLib/RenderStats.cpp \
     Client/Rendering/RenderLib/TextureProxy.cpp > "$LISTS/renderlib.txt"
 
+  # the real renderer: RenderLibNew plus the wasm facade that stands in for
+  # ogre and re hosts appdraw on top of the page's webgl2 context
+  printf '%s\n' \
+    Client/Rendering/RenderLibNew/AggregatingSceneManager.cpp \
+    Client/Rendering/RenderLibNew/BevelMesh.cpp \
+    Client/Rendering/RenderLibNew/BrickMesh.cpp \
+    Client/Rendering/RenderLibNew/Chunk.cpp \
+    Client/Rendering/RenderLibNew/Clusterer.cpp \
+    Client/Rendering/RenderLibNew/CylinderMesh.cpp \
+    Client/Rendering/RenderLibNew/EffectSettings.cpp \
+    Client/Rendering/RenderLibNew/FileMesh.cpp \
+    Client/Rendering/RenderLibNew/HeadMesh.cpp \
+    Client/Rendering/RenderLibNew/Material.cpp \
+    Client/Rendering/RenderLibNew/MaterialFactory.cpp \
+    Client/Rendering/RenderLibNew/Mesh.cpp \
+    Client/Rendering/RenderLibNew/Part.cpp \
+    Client/Rendering/RenderLibNew/QuadVolume.cpp \
+    Client/Rendering/RenderLibNew/RenderScene.cpp \
+    Client/Rendering/RenderLibNew/SphereMesh.cpp \
+    Client/Rendering/RenderLibNew/TextureProxy.cpp \
+    Client/Rendering/RenderLibNew/TorsoMesh.cpp \
+    Client/Rendering/RenderLibNew/View.cpp \
+    Client/Rendering/RenderLibNew/WedgeMesh.cpp > "$LISTS/renderlibnew.txt"
+  ls Client/Rendering/OgreWasm/src/*.cpp > "$LISTS/ogrewasm.txt"
+  ls Client/Rendering/OgreWasm/g3d/GLG3D/*.cpp >> "$LISTS/ogrewasm.txt"
+
   # one appdraw file, visuals themselves are out of scope for now
   printf '%s\n' \
     Client/Rendering/AppDraw/Draw.cpp \
@@ -48,6 +74,8 @@ if [ "$1" != "-l" ] && [ "$1" != "--link" ]; then
         -std=c++20 -O1 -w \
         -IClient/App/include -IClient/Network/include -IClient/RbxView/include -IClient/RbxViewBase \
         -IClient/Rendering/RenderLib/include -IClient/Rendering/AppDraw/include -IClient/RbxGraphics/include \
+        -IClient/Rendering/OgreWasm -IClient/Rendering/OgreWasm/include -IClient/Rendering/OgreWasm/g3d \
+        -IClient/Rendering/RenderLibNew -IClient/Rendering/RenderLibNew/include \
         -IClient/Network/raknet30/Source -IClient/Rendering/g3d/include -IClient/App/lua-5.1.1/src -I3rdparty/stb \
         $extra "$src" -o "$dir/$name.o" > "$dir/$name.log" 2>&1; then
       echo "FAIL $src"
@@ -57,7 +85,7 @@ if [ "$1" != "-l" ] && [ "$1" != "--link" ]; then
 
   rm -f "$OBJ"/*.o "$OBJ"/*.log
 
-  for list in app renderlib appdraw g3dall net; do
+  for list in app renderlib appdraw renderlibnew ogrewasm g3dall net; do
     xargs -a "$LISTS/$list.txt" -d '\n' -P 12 -I{} bash -c 'bf "$@"' _ {} ""
   done
   xargs -a "$LISTS/lua.txt" -d '\n' -P 12 -I{} bash -c 'bf "$@"' _ {} "-x c++"
@@ -75,6 +103,8 @@ for web in WebInput WebPlay WebScene WebMain; do
     -std=c++20 -O1 -w \
     -IClient/App/include -IClient/Network/include -IClient/RbxView/include -IClient/RbxViewBase \
     -IClient/Rendering/RenderLib/include -IClient/Rendering/AppDraw/include -IClient/RbxGraphics/include \
+    -IClient/Rendering/OgreWasm -IClient/Rendering/OgreWasm/include -IClient/Rendering/OgreWasm/g3d \
+    -IClient/Rendering/RenderLibNew -IClient/Rendering/RenderLibNew/include \
     -IClient/Network/raknet30/Source -IClient/Rendering/g3d/include -IClient/App/lua-5.1.1/src -I3rdparty/stb \
     "Client/RbxView/web/$web.cpp" -o "$OBJ/Client_RbxView_web_$web.o" || exit 1
 done
