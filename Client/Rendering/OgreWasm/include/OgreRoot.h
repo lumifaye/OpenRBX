@@ -65,7 +65,8 @@ public:
 
 	bool renderOneFrame(void);
 	bool _fireFrameStarted(void); // NOLINT(readability-identifier-naming)
-	bool _fireFrameEnded(void);   // NOLINT(readability-identifier-naming)
+	
+	bool _fireFrameEnded(void); // NOLINT(readability-identifier-naming)
 
 	void startRendering(void);
 
