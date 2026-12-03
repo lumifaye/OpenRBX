@@ -8,6 +8,9 @@
 
 #include "OgrePrerequisites.h"
 #include "OgreColourValue.h"
+#include "OgreMatrix4.h"
+#include "OgreRenderOperation.h"
+#include "OgreRenderSystem.h"
 
 namespace Ogre {
 
@@ -48,10 +51,11 @@ struct LightState
 
 struct DrawParams
 {
-	// projection and view, column-major, camera to clip
-	float projection[16];
-	float view[16];
-	float cameraPosition[3];
+	// camera matrices, same row major layout the facade maths uses
+	Matrix4 proj;
+	Matrix4 view;
+	Matrix4 world;
+	float cameraPosition[3] = { 0.0f, 0.0f, 0.0f };
 
 	// material
 	float ambient[4];
@@ -64,7 +68,7 @@ struct DrawParams
 	unsigned int texture;
 	unsigned int texture2;
 	unsigned int textureCube;
-	float textureMatrix[16];
+	Matrix4 textureMatrix;
 	bool textureEnabled;
 	bool textureMatrixEnabled;
 	bool environmentMap;
@@ -123,13 +127,13 @@ public:
 	unsigned int height(void) const { return mHeight; }
 	void resize(unsigned int width, unsigned int height);
 
-	void beginFrame(const float clearColour[4]);
+	void beginFrame(void);
 	void endFrame(void);
 
 	void setViewport(int x, int y, int width, int height);
 	void setScissor(int x, int y, int width, int height);
 	void setScissorEnabled(bool enabled);
-	void clear(int buffers, const float colour[4], float depth, unsigned stencil);
+	void clear(bool colour, bool depth, const ColourValue& clearColour, float depthValue, unsigned int stencil);
 
 	unsigned int createTexture(void);
 	void destroyTexture(unsigned int texture);
@@ -154,6 +158,13 @@ public:
 		size_t indexCount, bool indices32, const gl::DrawParams& params);
 	void drawOverlayQuad(unsigned int texture, const float quad[8], const float uv[8], const float colour[4]);
 
+	/** draws one render operation through the state in params */
+	void drawPrimitives(const RenderOperation& op, const Matrix4& world, const gl::DrawParams& params);
+
+	/** RenderSystem fills this while it walks the scene, the device reads it */
+	gl::DrawParams& currentParams(void);
+	const gl::DrawParams& currentParams(void) const;
+
 	/** reads a 1x1 pixel back, used by the readiness probe and tests */
 	void readPixel(int x, int y, unsigned char out[4]);
 
@@ -168,6 +179,8 @@ private:
 
 	static const int MAX_PROGRAMS = 64;
 	Program* mPrograms[MAX_PROGRAMS] = { nullptr };
+
+	gl::DrawParams mCurrentParams;
 
 	unsigned int mWidth = 0;
 	unsigned int mHeight = 0;
