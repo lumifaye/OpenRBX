@@ -1,5 +1,7 @@
 // owns a live wasm session. the page calls load() once and step() on every
 // animation frame; everything else is the engine doing its usual work.
+#include "rbxgraphics/TextureProxyBase.h"
+
 #include "WebPlay.h"
 
 #include "WebInput.h"
@@ -93,6 +95,13 @@ WebPlay::~WebPlay()
 {
 	if (dataModel) {
 		DataModel::closeDataModel(dataModel, false);
+	}
+}
+
+void WebPlay::createInput()
+{
+	if (dataModel && !input) {
+		input = std::make_unique<WebInput>(dataModel.get());
 	}
 }
 
