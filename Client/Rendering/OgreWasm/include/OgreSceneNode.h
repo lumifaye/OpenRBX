@@ -7,6 +7,7 @@
 #include "OgreQuaternion.h"
 #include "OgrePrerequisites.h"
 #include "OgreVector3.h"
+#include "OgreSphere.h"
 
 namespace Ogre {
 
@@ -15,6 +16,8 @@ class MovableObject;
 class Camera;
 class RenderQueue;
 class SubMesh;
+
+class Sphere;
 
 /** bounds of everything a camera saw this frame, filled while rendering */
 class VisibleObjectsBoundsInfo
@@ -131,11 +134,8 @@ public:
 	const Quaternion& getDerivedOrientation(void) const { return mDerivedOrientation; }
 	const Vector3& getDerivedScale(void) const { return mDerivedScale; }
 
-	void attachObject(MovableObject* obj) { mObjects[obj->getName()] = obj; mObjectOrder.push_back(obj); }
-	void detachObject(MovableObject* obj)
-	{
-		(void) obj;
-	}
+	void attachObject(MovableObject* obj);
+	void detachObject(MovableObject* obj) { (void) obj; }
 	void detachAllObjects()
 	{
 		mObjects.clear();
