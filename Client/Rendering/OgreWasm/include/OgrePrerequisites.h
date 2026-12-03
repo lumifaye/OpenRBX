@@ -51,6 +51,41 @@ class Ray;
 class AxisAlignedBox;
 class Plane;
 
+class RenderSystem;
+class RenderWindow;
+class Viewport;
+class SceneManager;
+class SceneNode;
+class Root;
+class Camera;
+class Light;
+class Entity;
+class SubEntity;
+class SubMesh;
+class Mesh;
+class Material;
+class Texture;
+class MovableObject;
+class RenderQueue;
+class RenderTarget;
+class RenderOperation;
+class HardwareVertexBuffer;
+class HardwareIndexBuffer;
+class VertexData;
+class IndexData;
+class EdgeData;
+class EdgeListBuilder;
+class Overlay;
+class OverlayElement;
+class OverlayManager;
+class TextureManager;
+class MaterialManager;
+class MeshManager;
+class HardwareBufferManager;
+class RenderQueueListener;
+class RenderTargetListener;
+class FrameListener;
+
 /** the group every client asset lands in */
 class ResourceGroupManager
 {
