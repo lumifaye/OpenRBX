@@ -692,15 +692,10 @@ std::string DataModel::httpGet(std::string url, bool synchronous)
 
 	if (url.size() > 0) {
 		std::function<void()> request = [url] { doHttpGet(url); };
-#ifdef G3D_WASM
-		// one thread only: run the request inline, it still returns "" here
-		StandardOut::print_exception(request, MESSAGE_ERROR, false);
-#else
 		std::thread thread(background_function(
 			[request] { StandardOut::print_exception(request, MESSAGE_ERROR, false); }, "rbx_httpGet"
 		));
 		thread.detach();
-#endif
 	}
 
 	return "";
@@ -713,14 +708,10 @@ std::string DataModel::httpPost(std::string url, std::string data, bool synchron
 	}
 
 	std::function<void()> request = [url, data] { doHttpPost(url, data); };
-#ifdef G3D_WASM
-	StandardOut::print_exception(request, MESSAGE_ERROR, false);
-#else
 	std::thread thread(
 		background_function([request] { StandardOut::print_exception(request, MESSAGE_ERROR, false); }, "rbx_httpPost")
 	);
 	thread.detach();
-#endif
 
 	return "";
 }
