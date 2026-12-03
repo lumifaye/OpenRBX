@@ -1,9 +1,10 @@
 <div align="center">
   <img src="https://github.com/user-attachments/assets/44d0875e-d46f-40eb-88ea-ea89875f2f99" width="100px" alt="OpenRBX logo">
 
-  [Discord] | [Contributing]
+  [Play in your browser] | [Discord] | [Contributing]
 </div>
 
+[Play in your browser]: https://lumifaye.github.io/OpenRBX/
 [Discord]: https://discord.gg/2JcBQFxVPv
 [Contributing]: CONTRIBUTING.md
 
@@ -11,18 +12,29 @@
 
 OpenRBX is a source port of Roblox as it was released in December 2007. It is built from the code recovered by [RBXDecomp](https://github.com/OpenRBX-org/RBXDecomp), and the goal is a modern, cross-platform codebase.
 
-<img width="1919" height="1031" alt="Screenshot 2026-11-14 114011" src="https://github.com/user-attachments/assets/fed54e9f-48b7-46ef-9bc2-5b1b7d0a3137" />
+The same engine sources build two ways: a native desktop client for Windows and Linux, and a **web client that runs in the browser** through emscripten and WebGL 2. The web build is published on every push to `main`, so there is nothing to install to try it.
+
+<img width="1919" height="1031" alt="OpenRBX web client" src="https://github.com/user-attachments/assets/fed54e9f-48b7-46ef-9bc2-5b1b7d0a3137" />
+
+## Play in the browser
+
+**<https://lumifaye.github.io/OpenRBX/>**
+
+Drop in a `.rbxlx` place file, or press **load sample** to open the bundled 2007 place. The engine parses the document into a live datamodel, runs the place's scripts, and prints the instance tree as it builds it.
+
+The web build compiles and links on every push. `main` deploys to GitHub Pages automatically; pull requests build the site and check it but never deploy.
 
 ## Getting OpenRBX
 
 ### Compiling from source
 
-The client and the RBXGS web service build for Windows and Linux. Other platforms including macOS are planned.
+The client, the RBXGS web service and the web client all build from this repo. The desktop targets support Windows and Linux; other platforms including macOS are planned.
 
 | Platform | Toolchain | Notes |
 |----------|-----------|-------|
 | Windows (x64) | Visual Studio 2022 or later | Builds the client and the RBXGS web service. |
 | Linux (x64) | GCC 14 or later | Builds the client and the RBXGS web service. |
+| Web (wasm32) | Emscripten 1.39.20 | Builds the browser client. |
 
 #### Prerequisites (Windows)
 
@@ -37,7 +49,7 @@ Open an x64 Native Tools Command Prompt from the Visual Studio start menu folder
 
 ```bat
 :: Clone the repo
-git clone https://github.com/OpenRBX-org/OpenRBX.git
+git clone https://github.com/lumifaye/OpenRBX.git
 cd OpenRBX
 
 :: Configure and build
@@ -64,7 +76,7 @@ sudo apt install git cmake ninja-build make perl g++-14 libgl-dev libx11-dev lib
 Then:
 
 ```sh
-git clone https://github.com/OpenRBX-org/OpenRBX.git
+git clone https://github.com/lumifaye/OpenRBX.git
 cd OpenRBX
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build
@@ -72,35 +84,38 @@ cmake --build build
 
 Once the build completes, the client (`Roblox`) and the RBXGS web service (`WebService`) are in the `build` folder with the libraries they load.
 
-## Web client (work in progress)
+#### Building (web)
 
-There is also a web client that runs the same engine sources in the browser through emscripten and WebGL 2. It is under active development and not usable as a player yet.
+You need [emscripten](https://emscripten.org/) 1.39.20. `build-wasm.sh` reads `EMSDK` (default `/usr/local/emsdk`) and derives the node path from it, so the toolchain can live anywhere:
 
-What exists today:
+```sh
+export EMSDK=/usr/local/emsdk
+source "$EMSDK/emsdk_env.sh"
 
-* the page shell in `Client/RbxView/web/` draws the classic 2007 hud, chat bar, right hand palette and gui tree
-* `_rbx_play_start`, `_rbx_step` and `_rbx_scene` drive a place from javascript, with input going back through `_rbx_key`, `_rbx_pointer_move`, `_rbx_pointer_button` and `_rbx_wheel`
-* the engine's own `ViewNew::View` and `RenderLibNew` sources are being built for wasm
-* `Client/Rendering/OgreWasm/` holds a small facade that stands in for the parts of Ogre and G3D the renderer calls into, with `Client/Rendering/OgreWasm/g3d/GLG3D/` re hosting the G3D draw interface on top of a WebGL 2 device in `OgreGLDevice`
+./build-wasm.sh          # compile every object, then link
+./build-wasm.sh -l       # link only, reusing the objects already built
+FORCE=1 ./build-wasm.sh  # recompile everything
+```
+
+The site is written to `$OUT/site` (`OUT` defaults to `/usr/local/build/openrbx-wasm`), with the objects, lists and per file compiler logs alongside it. Serve it over http — `python3 -m http.server` is enough — and open `index.html`. Objects are kept between runs and skipped when unchanged, so a rebuild after a small edit is usually just the link step.
+
+#### What the web client is made of
+
+* `Client/RbxView/web/` — the page shell and the C entry points the page calls into
+* `Client/Rendering/RenderLibNew/` — the engine's own view and scene code, built unmodified
+* `Client/Rendering/OgreWasm/` — a focused facade standing in for the parts of Ogre and G3D the 2007 renderer touches
+
+`Client/Rendering/OgreWasm/g3d/GLG3D/` re-hosts the G3D draw interface (`RenderDevice`, `Texture`, `TextureManager`, `VAR`) on top of a WebGL 2 device in `OgreGLDevice`, which is where vertices are packed, programs bound and uniforms uploaded. The facade is not a general Ogre replacement; it covers exactly what this renderer calls.
 
 Test content comes from MaximumADHD's [Roblox-2007-Client](https://github.com/MaximumADHD/Roblox-2007-Client) extraction.
 
-To build it you need [emscripten](https://emscripten.org/) 1.39.20 and the repo checked out next to it:
-
-```sh
-./build-wasm.sh          # compile every object, then link
-./build-wasm.sh -l       # link only, reusing the objects already built
-```
-
-The build writes a site to `/usr/local/build/openrbx-wasm/site` by default, and the rest of the folder holds the objects and the per file logs, so `OUT=/some/other/dir ./build-wasm.sh` moves all of it. Serve the site over http, `python3 -m http.server` is enough, and open `index.html`.
-
-Current limits: the scene draws part geometry through the real renderer, but lighting, textures and the sky are still being filled in, and the facade code is not a general Ogre replacement, it only covers what the 2007 renderer touches.
+Current limits: the datamodel, scripting and the page shell are solid, and the renderer compiles and links for wasm; wiring the draw path into the live session is in progress.
 
 ## Contributing
 
 If you would like to contribute, please see the [contributing guide](CONTRIBUTING.md).
 
-If you want to report bugs or request new features, see [issues](https://github.com/OpenRBX-org/OpenRBX/issues).
+If you want to report bugs or request new features, see [issues](https://github.com/lumifaye/OpenRBX/issues).
 
 ## License
 
