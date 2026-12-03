@@ -67,17 +67,21 @@ if [ "$1" != "-l" ] && [ "$1" != "--link" ]; then
 fi
 
 # objects recorded with the source suffix would shadow the fresh ones at link
-rm -f "$OBJ"/*.c.o "$OBJ"/*.cpp.o "$OBJ/Client_RbxView_web_WebMain.o"
-emcc -c -DNDEBUG -D_LIB -DG3D_DEBUG_NOGUI -DNO_SSE -UEMMAIN -sUSE_ZLIB=1 \
-  -std=c++23 -O1 -w \
-  -IClient/App/include -IClient/Network/include -IClient/RbxView/include -IClient/RbxViewBase \
-  -IClient/Rendering/RenderLib/include -IClient/Rendering/AppDraw/include -IClient/RbxGraphics/include \
-  -IClient/Network/raknet30/Source -IClient/Rendering/g3d/include -IClient/App/lua-5.1.1/src -I3rdparty/stb \
-  Client/RbxView/web/WebMain.cpp -o "$OBJ/Client_RbxView_web_WebMain.o" || exit 1
+rm -f "$OBJ"/*.c.o "$OBJ"/*.cpp.o
+
+rm -f "$OBJ"/Client_RbxView_web_*.o
+for web in WebInput WebPlay WebScene WebMain; do
+  emcc -c -DNDEBUG -D_LIB -DG3D_DEBUG_NOGUI -DNO_SSE -UEMMAIN -sUSE_ZLIB=1 \
+    -std=c++23 -O1 -w \
+    -IClient/App/include -IClient/Network/include -IClient/RbxView/include -IClient/RbxViewBase \
+    -IClient/Rendering/RenderLib/include -IClient/Rendering/AppDraw/include -IClient/RbxGraphics/include \
+    -IClient/Network/raknet30/Source -IClient/Rendering/g3d/include -IClient/App/lua-5.1.1/src -I3rdparty/stb \
+    "Client/RbxView/web/$web.cpp" -o "$OBJ/Client_RbxView_web_$web.o" || exit 1
+done
 
 em++ "$OBJ"/*.o -o "$SITE/openrbx.js" \
   -sASYNCIFY=1 -sALLOW_MEMORY_GROWTH=1 -sUSE_ZLIB=1 -sDISABLE_EXCEPTION_CATCHING=0 \
-  -sEXPORTED_FUNCTIONS=_rbx_load_place,_malloc,_free \
+  -sEXPORTED_FUNCTIONS=_rbx_play_start,_rbx_step,_rbx_scene,_rbx_shutdown,_rbx_input_attach,_rbx_viewport,_rbx_key,_rbx_pointer_move,_rbx_pointer_button,_rbx_wheel,_malloc,_free \
   -sEXPORTED_RUNTIME_METHODS=ccall,stringToUTF8,HEAPU8 \
   -Wl,--allow-multiple-definition -w || exit 1
 
