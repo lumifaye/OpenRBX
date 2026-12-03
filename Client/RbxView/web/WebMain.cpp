@@ -1,28 +1,25 @@
-// entry point for the wasm build. the page loads a place once, then drives
-// the session frame by frame through these functions.
-#include "WebInput.h"
-#include "WebPlay.h"
-#include "WebScene.h"
-
+// entry point for the wasm build of the client. it boots a datamodel, loads a
+// place document, runs its scripts and hands the page a json report.
+#include "script/ScriptContext.h"
+#include "util/ContentProvider.h"
+#include "util/Profiling.h"
 #include "util/standardout.h"
-#include "v8datamodel/Camera.h"
 #include "v8datamodel/DataModel.h"
 #include "v8datamodel/Workspace.h"
+#include "v8datamodel/factoryregistration.h"
+#include "v8xml/SerializerV2.h"
 
-#include <G3D/Matrix3.h>
 #include <cstdio>
-#include <memory>
-#include <string>
-
 #include <emscripten/emscripten.h>
+#include <filesystem>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <vector>
 
 namespace {
 
-std::unique_ptr<RBX::Web::WebPlay> play;
 std::string logLines;
-// the page reads this string through a raw pointer, so it has to outlive the
-// call that produced it
-std::string report;
 
 std::string escapeJson(const std::string& text)
 {
@@ -47,8 +44,10 @@ std::string escapeJson(const std::string& text)
 			result += "\\t";
 			break;
 		default:
-			if ((unsigned char) c < 0x20 || c == 0x7f) {
-				result += ' ';
+			if ((unsigned char) c < 0x20) {
+				char buffer[8];
+				std::snprintf(buffer, sizeof(buffer), "\\u%04x", (unsigned char) c);
+				result += buffer;
 			}
 			else {
 				result += c;
@@ -59,23 +58,52 @@ std::string escapeJson(const std::string& text)
 	return result;
 }
 
+void writeTree(std::string& out, RBX::Instance* instance, int& count)
+{
+	++count;
+
+	out += "{\"className\":\"";
+	out += escapeJson(instance->getClassName().toString());
+	out += "\",\"name\":\"";
+	out += escapeJson(instance->getName());
+	out += "\"";
+
+	const std::shared_ptr<const std::vector<std::shared_ptr<RBX::Instance>>> children = instance->getChildren2();
+	if (children && !children->empty()) {
+		out += ",\"children\":[";
+		bool first = true;
+		for (const std::shared_ptr<RBX::Instance>& child : *children) {
+			if (!first) {
+				out += ",";
+			}
+			first = false;
+			writeTree(out, child.get(), count);
+		}
+		out += "]";
+	}
+
+	out += "}";
+}
+
 class PageLog : public RBX::Listener<RBX::StandardOut, RBX::StandardOutMessage>
 {
 public:
-	PageLog()
+	PageLog() : standardOut(RBX::StandardOut::singleton())
 	{
-		RBX::startListening(RBX::StandardOut::singleton(), this);
+		std::scoped_lock lock(RBX::StandardOut::singleton()->sync);
+		RBX::startListening(standardOut, this);
 	}
 
 	~PageLog() override
 	{
-		RBX::stopListening(RBX::StandardOut::singleton(), this);
+		std::scoped_lock lock(RBX::StandardOut::singleton()->sync);
+		RBX::stopListening(standardOut, this);
 	}
 
 protected:
 	void onEvent(const RBX::StandardOut*, RBX::StandardOutMessage event) override
 	{
-		const char* kind = event.type >= RBX::MESSAGE_ERROR ? "error"
+		const char* kind = event.type >= RBX::MESSAGE_ERROR     ? "error"
 						   : event.type >= RBX::MESSAGE_WARNING ? "warn"
 																: "log";
 		logLines += kind;
@@ -83,159 +111,75 @@ protected:
 		logLines += event.message;
 		logLines += '\n';
 	}
+
+private:
+	std::shared_ptr<RBX::StandardOut> standardOut;
 };
-
-const char* finishJson(std::string& report, const std::string& body)
-{
-	report = "{\"log\":\"";
-	report += escapeJson(logLines);
-	report += "\",";
-	report += body;
-	report += "}";
-	return report.c_str();
-}
-
-void writeCamera(std::string& out, RBX::Workspace* workspace)
-{
-	const G3D::CoordinateFrame& frame = workspace->getGCamera().getCoordinateFrame();
-
-	char buffer[512];
-	std::snprintf(
-		buffer,
-		sizeof(buffer),
-		"{\"position\":[%.4g,%.4g,%.4g],\"rotation\":[%.4g,%.4g,%.4g,%.4g,%.4g,%.4g,%.4g,%.4g,%.4g],"
-		"\"fieldOfView\":%.4g}",
-		frame.translation.x,
-		frame.translation.y,
-		frame.translation.z,
-		frame.rotation[0][0],
-		frame.rotation[0][1],
-		frame.rotation[0][2],
-		frame.rotation[1][0],
-		frame.rotation[1][1],
-		frame.rotation[1][2],
-		frame.rotation[2][0],
-		frame.rotation[2][1],
-		frame.rotation[2][2],
-		workspace->getGCamera().getFieldOfView()
-	);
-	out += buffer;
-}
 
 } // namespace
 
-extern "C" {
-
-EMSCRIPTEN_KEEPALIVE void rbx_shutdown()
+extern "C"
 {
-	play.reset();
-	logLines.clear();
-	report.clear();
-}
 
-// loads a place and returns the log for it. an empty log with ok=true means
-// the session is live and the page can start calling rbx_step.
-EMSCRIPTEN_KEEPALIVE const char* rbx_play_start(const char* xml)
-{
-	report.clear();
-	logLines.clear();
+	// loads one place document and returns {"log": "...", "tree": {...}} or
+	// {"error": "..."}. the page feeds the whole xml in and reads json back.
+	EMSCRIPTEN_KEEPALIVE const char* rbx_load_place(const char* xml, int runScripts)
+	{
+		logLines.clear();
 
-	PageLog pageLog;
+		static std::string report;
+		report.clear();
 
-	play.reset();
-	play = std::make_unique<RBX::Web::WebPlay>();
+		PageLog pageLog;
 
-	std::string error;
-	if (!play->load(xml ? xml : "", error)) {
-		play.reset();
-		logLines += "error\t";
-		logLines += error;
-		return finishJson(report, "\"ok\":false");
+		try {
+			RBX::Profiling::init(true);
+
+			// a browser has no install directory, so the virtual fs stands in
+			std::error_code fsError;
+			std::filesystem::create_directories("/content", fsError);
+			RBX::ContentProvider::singleton().setAssetFolder("/content");
+
+			static RBX::FactoryRegistrator registerFactoryObjects;
+
+			std::shared_ptr<RBX::DataModel> dataModel = RBX::DataModel::createDataModel();
+
+			{
+				std::istringstream stream(xml);
+				SerializerV2 serializer;
+				serializer.loadXML(stream, dataModel.get());
+			}
+
+			if (runScripts) {
+				RBX::DataModel::Lock lock(dataModel);
+				if (RBX::ScriptContext* context = dataModel->create<RBX::ScriptContext>()) {
+					context->executeInNewThread(
+						RBX::Security::GameScript, "print('web boot: scripts are live')", "webboot"
+					);
+				}
+			}
+
+			dataModel->step(1.0f / 60.0f);
+
+			int count = 0;
+			report = "{\"log\":\"";
+			report += escapeJson(logLines);
+			report += "\",\"instanceCount\":";
+			std::string tree;
+			writeTree(tree, dataModel.get(), count);
+			report += std::to_string(count);
+			report += ",\"tree\":";
+			report += tree;
+			report += "}";
+
+			RBX::DataModel::closeDataModel(dataModel, false);
+		}
+		catch (const std::exception& e) {
+			report = "{\"error\":\"";
+			report += escapeJson(e.what());
+			report += "\"}";
+		}
+
+		return report.c_str();
 	}
-
-	return finishJson(report, "\"ok\":true");
-}
-
-EMSCRIPTEN_KEEPALIVE const char* rbx_scene()
-{
-	report.clear();
-
-	if (!play || !play->isLoaded()) {
-		return "{\"error\":\"no place loaded\"}";
-	}
-
-	RBX::Workspace* workspace = play->getWorkspace();
-	if (!workspace) {
-		return "{\"error\":\"no workspace\"}";
-	}
-
-	std::string camera;
-	writeCamera(camera, workspace);
-
-	RBX::Web::writeScene(report, workspace, camera.c_str());
-	return report.c_str();
-}
-
-EMSCRIPTEN_KEEPALIVE const char* rbx_step(float dt)
-{
-	report.clear();
-	logLines.clear();
-
-	if (!play || !play->isLoaded()) {
-		return finishJson(report, "\"ok\":false");
-	}
-
-	if (dt < 0.0f || dt > 0.25f) {
-		dt = 1.0f / 60.0f;
-	}
-
-	play->step(dt);
-	return finishJson(report, "\"ok\":true");
-}
-
-EMSCRIPTEN_KEEPALIVE void rbx_input_attach()
-{
-	if (play && play->isLoaded()) {
-		play->createInput();
-	}
-}
-
-EMSCRIPTEN_KEEPALIVE void rbx_viewport(int width, int height)
-{
-	if (play && play->getInput()) {
-		play->getInput()->setViewportSize(width, height);
-	}
-}
-
-EMSCRIPTEN_KEEPALIVE void rbx_key(int key, int down, int shift, int control, int alt)
-{
-	if (play && play->getInput()) {
-		play->getInput()->syncModifiers(static_cast<SDLMod>(
-			(shift ? KMOD_LSHIFT : 0) | (control ? KMOD_LCTRL : 0) | (alt ? KMOD_LALT : 0)
-		));
-		play->getInput()->setKeyState(static_cast<SDLKey>(key), down != 0);
-	}
-}
-
-EMSCRIPTEN_KEEPALIVE void rbx_pointer_move(float x, float y)
-{
-	if (play && play->getInput()) {
-		play->getInput()->pointerMoved(x, y);
-	}
-}
-
-EMSCRIPTEN_KEEPALIVE void rbx_pointer_button(int down, int button)
-{
-	if (play && play->getInput()) {
-		play->getInput()->pointerButton(down != 0, button);
-	}
-}
-
-EMSCRIPTEN_KEEPALIVE void rbx_wheel(int forward)
-{
-	if (play && play->getInput()) {
-		play->getInput()->wheel(forward != 0);
-	}
-}
-
 }
