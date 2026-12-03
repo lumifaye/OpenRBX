@@ -4,9 +4,10 @@
 // wasm-sized GLG3D::Texture: the render library keeps using its own texture
 // handles and settings, and this class carries them to the webgl2 device.
 
-#include "G3D/ReferenceCount.h"
 #include "G3D/Array.h"
+#include "G3D/ReferenceCount.h"
 #include "G3D/Vector2.h"
+#include "GLG3D/TextureFormat.h"
 
 #include <string>
 #include <vector>
@@ -14,6 +15,7 @@
 namespace G3D {
 
 class GImage;
+class TextureFormat;
 
 typedef ReferenceCountedPointer<class Texture> TextureRef;
 
@@ -107,6 +109,18 @@ public:
 		const Parameters& param = Parameters::defaults()
 	);
 
+	/** an unnamed blank texture, the shorthand the render library also uses */
+	static TextureRef createEmpty(int width, int height);
+
+	/** uploads an image the render library generated in memory */
+	static TextureRef fromGImage(
+		const std::string& name,
+		const GImage& image,
+		const TextureFormat* desiredFormat = nullptr,
+		Dimension dimension = DIM_2D,
+		const Parameters& param = Parameters::defaults()
+	);
+
 	~Texture() override;
 
 	/** the webgl texture object the device draws with */
@@ -118,6 +132,8 @@ public:
 	inline bool hasAlpha() const { return !mOpaque; }
 	inline int getWidth() const { return mWidth; }
 	inline int getHeight() const { return mHeight; }
+	inline int texelWidth() const { return mWidth; }
+	inline int texelHeight() const { return mHeight; }
 	inline int getDepth() const { return 1; }
 	inline Dimension dimension() const { return mDimension; }
 	inline const std::string& name() const { return mName; }
