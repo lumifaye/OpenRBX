@@ -27,12 +27,23 @@
 #include "G3D/G3DGameUnits.h"
 #include "G3D/Crypto.h"
 
+#include <mutex>
+
 #ifdef G3D_WIN32
 
     #include <conio.h>
     #include <intrin.h>
     #include <sys/timeb.h>
 #   include "G3D/RegistryUtil.h"
+
+#elif defined(G3D_WASM)
+
+    #include <emscripten/emscripten.h>
+    #include <stdlib.h>
+    #include <stdio.h>
+    #include <sys/time.h>
+    #include <time.h>
+    #include <unistd.h>
 
 #elif defined(G3D_LINUX) 
     #include <cpuid.h>
@@ -649,7 +660,11 @@ void System::memset(void* dst, uint8 value, size_t numBytes) {
 std::string System::currentProgramFilename() {
     char filename[2048];
 
-    #ifdef G3D_WIN32
+    #ifdef G3D_WASM
+    {
+        return "";
+    }
+    #elif defined(G3D_WIN32)
     {
         GetModuleFileName(NULL, filename, sizeof(filename));
     } 
@@ -701,7 +716,9 @@ void System::sleep(RealTime t) {
         }
 
         if (sleepTime >= 0) {
-            #ifdef G3D_WIN32
+            #ifdef G3D_WASM
+                emscripten_sleep((int)(sleepTime * 1e3));
+            #elif defined(G3D_WIN32)
                 // Translate to milliseconds
                 Sleep((int)(sleepTime * 1e3));
             #else
@@ -717,7 +734,9 @@ void System::sleep(RealTime t) {
 
 
 void System::consoleClearScreen() {
-    #ifdef G3D_WIN32
+    #ifdef G3D_WASM
+        // the page has no console to clear
+    #elif defined(G3D_WIN32)
         system("cls");
     #else
         system("clear");
@@ -726,7 +745,9 @@ void System::consoleClearScreen() {
 
 
 bool System::consoleKeyPressed() {
-    #ifdef G3D_WIN32
+    #ifdef G3D_WASM
+        return false;
+    #elif defined(G3D_WIN32)
     
         return _kbhit() != 0;
 
@@ -768,7 +789,9 @@ bool System::consoleKeyPressed() {
 
 
 int System::consoleReadKey() {
-    #ifdef G3D_WIN32
+    #ifdef G3D_WASM
+        return EOF;
+    #elif defined(G3D_WIN32)
         return _getch();
     #else
         char c;
@@ -779,7 +802,12 @@ int System::consoleReadKey() {
 
 
 void initTime() {
-    #ifdef G3D_WIN32
+    #ifdef G3D_WASM
+        gettimeofday(&_start, NULL);
+
+        // there is no local timezone in wasm, so real-world time is UTC
+        realWorldGetTickTime0 = (RealTime)_start.tv_sec;
+    #elif defined(G3D_WIN32)
         if (QueryPerformanceFrequency(&_counterFrequency)) {
             QueryPerformanceCounter(&_start);
         }
@@ -815,7 +843,13 @@ void initTime() {
 
 RealTime System::getTick() { 
     init();
-    #ifdef G3D_WIN32
+    #ifdef G3D_WASM
+        struct timeval now;
+        gettimeofday(&now, NULL);
+
+        return (now.tv_sec - _start.tv_sec) +
+               (now.tv_usec - _start.tv_usec) / 1e6;
+    #elif defined(G3D_WIN32)
         LARGE_INTEGER now;
         QueryPerformanceCounter(&now);
 
@@ -887,7 +921,9 @@ private:
     /** Pointer to the data in the tiny pool */
     void* tinyHeap;
 
-#   ifdef G3D_WIN32
+#   ifdef G3D_WASM
+    std::mutex          mutex;
+#   elif defined(G3D_WIN32)
     CRITICAL_SECTION    mutex;
 #   else
     pthread_mutex_t     mutex;
@@ -895,7 +931,9 @@ private:
 
     /** Provide synchronization between threads */
     void lock() {
-#       ifdef G3D_WIN32
+#       ifdef G3D_WASM
+            mutex.lock();
+#       elif defined(G3D_WIN32)
             EnterCriticalSection(&mutex);
 #       else
             pthread_mutex_lock(&mutex);
@@ -903,7 +941,9 @@ private:
     }
 
     void unlock() {
-#       ifdef G3D_WIN32
+#       ifdef G3D_WASM
+            mutex.unlock();
+#       elif defined(G3D_WIN32)
             LeaveCriticalSection(&mutex);
 #       else
             pthread_mutex_unlock(&mutex);
@@ -1024,7 +1064,9 @@ public:
         }
         tinyPoolSize = maxTinyBuffers;
 
-#       ifdef G3D_WIN32
+#       ifdef G3D_WASM
+            // std::mutex needs no setup
+#       elif defined(G3D_WIN32)
             InitializeCriticalSection(&mutex);
 #       else
             pthread_mutex_init(&mutex, NULL);
@@ -1034,7 +1076,9 @@ public:
 
     ~BufferPool() {
         ::free(tinyHeap);
-#       ifdef G3D_WIN32
+#       ifdef G3D_WASM
+            // std::mutex needs no teardown
+#       elif defined(G3D_WIN32)
             DeleteCriticalSection(&mutex);
 #       else
             // No destruction on pthreads
