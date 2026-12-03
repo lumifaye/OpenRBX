@@ -4,7 +4,9 @@
 #include "util/standardout.h"
 
 #include <G3D/GImage.h>
+#ifndef G3D_WASM
 #include <GLG3D/Sky.h>
+#endif
 #include <filesystem>
 #include <stdexcept>
 
@@ -53,6 +55,7 @@ BoundProp<bool, 1> Sky::prop_CelestialBodiesShown("CelestialBodiesShown", "Appea
 
 BoundProp<int, 1> Sky::prop_StarCount("StarCount", "Appearance", &Sky::numStars);
 
+#ifndef G3D_WASM
 G3D::SkyRef Sky::getG3DSky(Sky* sky)
 {
 	if (sky) {
@@ -89,6 +92,8 @@ G3D::SkyRef Sky::getG3DSky(Sky* sky)
 
 	return G3D::Sky::fromFile(nullptr, skyFolder(), "null_plainsky512_*.jpg");
 }
+
+#endif
 
 Sky::Sky() : drawCelestialBodies(true), numStars(3000)
 {
