@@ -12,6 +12,8 @@ class View;
 
 namespace Ogre {
 
+class RbxSceneManagerFactory;
+
 /** the scene manager the 2007 client registers with the root. the desktop one
     also runs its own render queue and shadow volumes, the wasm copy keeps the
     parts the render library talks to and lets RenderScene walk the graph */
@@ -21,28 +23,10 @@ public:
 	RbxSceneManager(const String& name);
 	~RbxSceneManager() override;
 
-	const String& getTypeName() const override;
-
-	void clearScene() override;
-
-	void setViewport(Viewport* vp) override;
-
-	Light* createLight(const String& name) override;
-	Light* getLight(const String& name) const override;
-	bool hasLight(const String& name) override;
-	void destroyLight(const String& name) override;
-	void destroyLight(Light* light) override;
-	void destroyAllLights() override;
-	void _notifyLightsDirty() override;
-
-	SceneNode* getRootSceneNode() const override;
+	virtual const String& getTypeName() const;
 
 	void setSkyBox(bool enable, const String& materialName, Real distance, bool drawFirst,
 		const Quaternion& orientation, const String& groupName) override;
-	bool isSkyBoxEnabled() const override { return mSkyBoxEnabled; }
-
-	RenderQueue* getRenderQueue() override;
-	void addRenderQueueListener(RenderQueueListener* newListener) override;
 
 	/** the sky needs the folder the view loaded its cube faces from */
 	String m_skyFolder;
