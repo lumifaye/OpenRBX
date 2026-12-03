@@ -206,8 +206,10 @@ void WebPlay::placeCameraBehindCharacter()
 	}
 
 	G3D::Vector3 position = character->getLocation().translation;
+	// behind and above the character, tipped down at it. the camera looks down
+	// its local +z, so a positive angle here pitches it toward the ground
 	const G3D::CoordinateFrame frame(
-		G3D::Matrix3::fromEulerAnglesXYZ(-0.35f, 0.0f, 0.0f), position + G3D::Vector3(0.0f, 6.0f, 18.0f)
+		G3D::Matrix3::fromEulerAnglesXYZ(0.2f, 0.0f, 0.0f), position + G3D::Vector3(0.0f, 2.5f, 12.0f)
 	);
 
 	camera->setCameraType(Camera::CUSTOM_CAMERA);
