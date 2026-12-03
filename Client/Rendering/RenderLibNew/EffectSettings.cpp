@@ -1,6 +1,7 @@
 #include "renderlibnew/EffectSettings.h"
 
 #include <GLG3D/glcalls.h>
+
 #include <algorithm>
 #include <memory>
 

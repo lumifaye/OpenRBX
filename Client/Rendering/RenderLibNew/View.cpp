@@ -27,7 +27,6 @@
 #include <OgreMaterialManager.h>
 #include <OgreResourceGroupManager.h>
 #include <OgreStringConverter.h>
-#include <cstdio>
 #include <filesystem>
 
 #ifdef _WIN32
