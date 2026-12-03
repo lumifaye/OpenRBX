@@ -4,7 +4,24 @@
 # pass -l/--link to skip straight to linking from existing objects.
 cd "$(dirname "$0")" || exit 1
 
-export PATH=/usr/local/emsdk/upstream/emscripten:/usr/local/emsdk/node/22.16.0_64bit/bin:$PATH
+# the toolchain can live anywhere; locally it is under /usr/local, on a runner
+# under the checkout. emsdk_env.sh sets EMSDK itself when it is sourced.
+EMSDK=${EMSDK:-/usr/local/emsdk}
+NODE_BIN=$(echo "$EMSDK"/node/*_64bit/bin)
+export PATH=$EMSDK/upstream/emscripten:$NODE_BIN:$PATH
+
+# each clang job wants roughly 400 MB, so keep the fan-out inside memory as
+# well as cores; the smallest runners cannot take a dozen at once.
+JOBS=${JOBS:-12}
+if command -v nproc >/dev/null 2>&1; then
+  JOBS=$(( $(nproc) < JOBS ? $(nproc) : JOBS ))
+fi
+if [ -r /proc/meminfo ]; then
+  MEM_GB=$(( $(awk '/MemTotal/ {print $2}' /proc/meminfo) / 1024 / 1024 ))
+  MEM_JOBS=$(( MEM_GB * 1024 / 400 ))
+  [ "$MEM_JOBS" -lt 1 ] && MEM_JOBS=1
+  [ "$MEM_JOBS" -lt "$JOBS" ] && JOBS=$MEM_JOBS
+fi
 
 OUT=${OUT:-/usr/local/build/openrbx-wasm}
 OBJ=$OUT/obj
@@ -65,16 +82,18 @@ if [ "$1" != "-l" ] && [ "$1" != "--link" ]; then
     Client/Rendering/AppDraw/DrawAdornWeb.cpp > "$LISTS/appdraw.txt"
 
   ls Client/Rendering/g3d/g3dcpp/*.cpp > "$LISTS/g3dall.txt"
-  ls Client/App/lua-5.1.1/src/*.c > "$LISTS/lua.txt"
+  # the library only: lua.c and luac.c are the standalone interpreters and both
+  # define main, which the page already provides through emscripten
+  ls Client/App/lua-5.1.1/src/*.c | grep -vE '/(lua|luac)\.c$' > "$LISTS/lua.txt"
 
   bf() {
-    local src=$1 extra=$2 name dir=/usr/local/build/openrbx-wasm/obj
+    local src=$1 extra=$2 name dir=$OBJ
     name=$(echo "$src" | sed 's|/|_|g'); name=${name%.*}
     if ! emcc -c -DNDEBUG -D_LIB -DG3D_DEBUG_NOGUI -DNO_SSE -UEMMAIN -sUSE_ZLIB=1 \
         -std=c++20 -O1 -w \
+        -IClient/Rendering/OgreWasm -IClient/Rendering/OgreWasm/include -IClient/Rendering/OgreWasm/g3d \
         -IClient/App/include -IClient/Network/include -IClient/RbxView/include -IClient/RbxViewBase \
         -IClient/Rendering/RenderLib/include -IClient/Rendering/AppDraw/include -IClient/RbxGraphics/include \
-        -IClient/Rendering/OgreWasm -IClient/Rendering/OgreWasm/include -IClient/Rendering/OgreWasm/g3d \
         -IClient/Rendering/RenderLibNew -IClient/Rendering/RenderLibNew/include \
         -IClient/Network/raknet30/Source -IClient/Rendering/g3d/include -IClient/App/lua-5.1.1/src -I3rdparty/stb \
         $extra "$src" -o "$dir/$name.o" > "$dir/$name.log" 2>&1; then
@@ -82,13 +101,14 @@ if [ "$1" != "-l" ] && [ "$1" != "--link" ]; then
     fi
   }
   export -f bf
+  export OBJ
 
   rm -f "$OBJ"/*.o "$OBJ"/*.log
 
   for list in app renderlib appdraw renderlibnew ogrewasm g3dall net; do
-    xargs -a "$LISTS/$list.txt" -d '\n' -P 12 -I{} bash -c 'bf "$@"' _ {} ""
+    xargs -a "$LISTS/$list.txt" -d '\n' -P "$JOBS" -I{} bash -c 'bf "$@"' _ {} ""
   done
-  xargs -a "$LISTS/lua.txt" -d '\n' -P 12 -I{} bash -c 'bf "$@"' _ {} "-x c++"
+  xargs -a "$LISTS/lua.txt" -d '\n' -P "$JOBS" -I{} bash -c 'bf "$@"' _ {} "-x c++"
 
   echo "objects: $(ls "$OBJ"/*.o 2>/dev/null | wc -l)"
   echo "failed:  $(grep -l 'rror' "$OBJ"/*.log 2>/dev/null | wc -l)"
@@ -101,9 +121,9 @@ rm -f "$OBJ"/Client_RbxView_web_*.o
 for web in WebInput WebPlay WebScene WebMain; do
   emcc -c -DNDEBUG -D_LIB -DG3D_DEBUG_NOGUI -DNO_SSE -UEMMAIN -sUSE_ZLIB=1 \
     -std=c++20 -O1 -w \
+    -IClient/Rendering/OgreWasm -IClient/Rendering/OgreWasm/include -IClient/Rendering/OgreWasm/g3d \
     -IClient/App/include -IClient/Network/include -IClient/RbxView/include -IClient/RbxViewBase \
     -IClient/Rendering/RenderLib/include -IClient/Rendering/AppDraw/include -IClient/RbxGraphics/include \
-    -IClient/Rendering/OgreWasm -IClient/Rendering/OgreWasm/include -IClient/Rendering/OgreWasm/g3d \
     -IClient/Rendering/RenderLibNew -IClient/Rendering/RenderLibNew/include \
     -IClient/Network/raknet30/Source -IClient/Rendering/g3d/include -IClient/App/lua-5.1.1/src -I3rdparty/stb \
     "Client/RbxView/web/$web.cpp" -o "$OBJ/Client_RbxView_web_$web.o" || exit 1
@@ -111,9 +131,9 @@ done
 
 em++ "$OBJ"/*.o -o "$SITE/openrbx.js" \
   -sASYNCIFY=1 -sALLOW_MEMORY_GROWTH=1 -sUSE_ZLIB=1 -sDISABLE_EXCEPTION_CATCHING=0 \
-  -sEXPORTED_FUNCTIONS=_rbx_play_start,_rbx_step,_rbx_scene,_rbx_shutdown,_rbx_input_attach,_rbx_viewport,_rbx_key,_rbx_pointer_move,_rbx_pointer_button,_rbx_wheel,_malloc,_free \
-  -sEXPORTED_RUNTIME_METHODS=ccall,stringToUTF8,HEAPU8 \
-  -Wl,--allow-multiple-definition -w || exit 1
+  -sEXPORTED_FUNCTIONS='["_rbx_load_place","_malloc","_free"]' \
+  -sEXPORTED_RUNTIME_METHODS='["ccall","stringToUTF8"]' \
+  -w || exit 1
 
 # stamp the page with a fingerprint of the engine files so browsers cannot
 # keep serving an old openrbx.js against a new page
