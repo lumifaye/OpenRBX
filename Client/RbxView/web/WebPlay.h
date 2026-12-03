@@ -31,8 +31,8 @@ public:
 	bool load(const std::string& placeXml, std::string& error);
 	void step(float dt);
 
-	void setInput(WebInput* webInput) { input = webInput; }
-	WebInput* getInput() const { return input; }
+	void createInput();
+	WebInput* getInput() const { return input.get(); }
 
 	Workspace* getWorkspace() const;
 	std::shared_ptr<DataModel> getDataModel() const { return dataModel; }
@@ -44,7 +44,7 @@ private:
 	void placeCameraBehindCharacter();
 
 	std::shared_ptr<DataModel> dataModel;
-	WebInput* input = nullptr;
+	std::unique_ptr<WebInput> input;
 };
 
 } // namespace Web
