@@ -59,6 +59,9 @@ private:
 	int m_lodIndex = 0;
 	Real m_renderImportance = 0.0f;
 	bool m_castShadows = true;
+	mutable bool mOrientationValid = false;
+	mutable Quaternion mCachedOrientation;
+	mutable Vector3 mCachedPosition;
 	RbxSubMesh* m_shadowSubMesh = nullptr;
 	std::vector<ShadowRenderable*> m_shadowRenderables;
 };

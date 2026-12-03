@@ -57,6 +57,9 @@ private:
 	Real m_minVisiblePercent = 0.05f;
 	int m_minVisibleCount = 5;
 	std::vector<unsigned char> m_subEntityStates;
+
+	/** the sub entities this entity made, in creation order */
+	std::vector<RbxSubEntity*> mRbxSubEntities;
 };
 
 class RbxEntityFactory : public MovableObjectFactory
