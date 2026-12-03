@@ -71,16 +71,16 @@ PartInstance* makePart(ModelInstance* model, const PartTemplate& partTemplate, c
 	return part.get();
 }
 
-G3D::Vector3 findSpawnPoint(Workspace* workspace)
+G3D::CoordinateFrame findSpawnFrame(Workspace* workspace)
 {
-	G3D::Vector3 best(0.0f, 100.0f, 0.0f);
+	G3D::CoordinateFrame best(G3D::Vector3(0.0f, 100.0f, 0.0f));
 	bool found = false;
 
 	workspace->visitDescendents([&best, &found](const std::shared_ptr<Instance>& instance) {
 		if (!found) {
 			if (SpawnLocation* spawn = dynamic_cast<SpawnLocation*>(instance.get())) {
-				best = spawn->getCoordinateFrame().translation;
-				best.y += 8.0f;
+				best = spawn->getCoordinateFrame();
+				best.translation.y += 8.0f;
 				found = true;
 			}
 		}
@@ -155,7 +155,16 @@ void WebPlay::createCharacter()
 	std::shared_ptr<ModelInstance> character = Creatable<Instance>::create<ModelInstance>();
 	character->setName("Player");
 
-	const G3D::CoordinateFrame origin(G3D::Matrix3::identity(), findSpawnPoint(workspace));
+	// spawn where the place says, facing the way the spawn faces. classic
+	// nudges the character half a spawn platform further in, which keeps it
+	// off the very edge of a spawn that sits at the rim of the floor
+	G3D::CoordinateFrame origin = findSpawnFrame(workspace);
+	G3D::Vector3 forward = origin.rotation.getColumn(2) * CoordinateFrame::zLookDirection;
+	forward.y = 0.0f;
+	if (forward.squaredMagnitude() > 0.0001f) {
+		origin.translation += forward.direction() * 3.0f;
+	}
+	spawnFrame = origin;
 
 	for (const PartTemplate& partTemplate : characterParts) {
 		makePart(character.get(), partTemplate, origin);
@@ -205,11 +214,19 @@ void WebPlay::placeCameraBehindCharacter()
 		return;
 	}
 
-	G3D::Vector3 position = character->getLocation().translation;
-	// behind and above the character, tipped down at it. the camera looks down
-	// its local +z, so a positive angle here pitches it toward the ground
+	const G3D::Vector3 position = character->getLocation().translation;
+
+	// behind the character along its own facing, tipped down at it. the camera
+	// looks down its local +z, so a positive angle pitches it toward the ground
+	G3D::Vector3 backward = spawnFrame.rotation.getColumn(2) * CoordinateFrame::zLookDirection;
+	backward.y = 0.0f;
+	if (backward.squaredMagnitude() < 0.0001f) {
+		backward = G3D::Vector3(0.0f, 0.0f, 1.0f);
+	}
+	backward = backward.direction();
+
 	const G3D::CoordinateFrame frame(
-		G3D::Matrix3::fromEulerAnglesXYZ(0.2f, 0.0f, 0.0f), position + G3D::Vector3(0.0f, 2.5f, 12.0f)
+		G3D::Matrix3::fromEulerAnglesXYZ(0.2f, 0.0f, 0.0f), position - backward * 12.0f + G3D::Vector3(0.0f, 2.5f, 0.0f)
 	);
 
 	camera->setCameraType(Camera::CUSTOM_CAMERA);
@@ -225,6 +242,21 @@ void WebPlay::step(float dt)
 
 	DataModel::Lock lock(dataModel);
 	dataModel->step(dt);
+
+	// with no floor under it a character falls forever. once it is well below
+	// the spawn, put the parts back where the spawn is
+	if (ModelInstance* character = Network::Players::findLocalCharacter(getWorkspace())) {
+		const G3D::Vector3 location = character->getLocation().translation;
+		if (location.y < spawnFrame.translation.y - 150.0f) {
+			const G3D::Vector3 move = spawnFrame.translation - location;
+			for (unsigned int i = 0; i < character->numChildren(); ++i) {
+				if (PartInstance* part = dynamic_cast<PartInstance*>(character->getChild(i))) {
+					part->setCoordinateFrame(part->getCoordinateFrame() + move);
+				}
+			}
+			placeCameraBehindCharacter();
+		}
+	}
 }
 
 } // namespace Web
