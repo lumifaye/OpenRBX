@@ -144,11 +144,6 @@ Light* SceneManager::getLight(const String& name) const
 	return nullptr;
 }
 
-bool SceneManager::hasLight(const String& name) const
-{
-	return getLight(name) != nullptr;
-}
-
 void SceneManager::destroyLight(Light* light)
 {
 	if (light == nullptr) {
@@ -161,11 +156,6 @@ void SceneManager::destroyLight(Light* light)
 		}
 	}
 	delete light;
-}
-
-void SceneManager::destroyLight(const String& name)
-{
-	destroyLight(getLight(name));
 }
 
 void SceneManager::destroyAllLights(void)
