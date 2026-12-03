@@ -14,6 +14,7 @@
 #include <OgreMesh.h>
 #include <OgrePrerequisites.h>
 #include <OgreRenderOperation.h>
+#include <OgreRenderWindow.h>
 #include <OgreSubMesh.h>
 #include <OgreVertexIndexData.h>
 #include <string>
