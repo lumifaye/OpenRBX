@@ -84,6 +84,10 @@ enum EnvMapType
 class TextureUnitState
 {
 public:
+	static const TextureAddressingMode TAM_WRAP = ::Ogre::TAM_WRAP;
+	static const TextureAddressingMode TAM_CLAMP = ::Ogre::TAM_CLAMP;
+	static const TextureAddressingMode TAM_MIRROR = ::Ogre::TAM_MIRROR;
+	static const TextureAddressingMode TAM_BORDER = ::Ogre::TAM_BORDER;
 	struct UVWAddressingMode
 	{
 		TextureAddressingMode u = TAM_WRAP;
