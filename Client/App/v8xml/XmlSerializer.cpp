@@ -137,6 +137,40 @@ std::string TextXmlParser::readText(bool decode)
 {
 	skipWhitespace();
 
+	// "<![CDATA[" opens a literal section. the marker is checked by hand so
+	// an ordinary tag is left untouched for the caller's next readTag
+	if (buffer->sgetc() == '<') {
+		buffer->sbumpc();
+
+		if (buffer->sgetc() == '!') {
+			buffer->sbumpc();
+
+			if (buffer->sgetc() == '[') {
+				for (int i = 0; i < 7; i++) {
+					buffer->sbumpc();
+				}
+
+				std::string section;
+				while (true) {
+					const int c = buffer->sbumpc();
+					if (c == EOF) {
+						throw std::runtime_error("TextXmlParser::readText unterminated cdata section");
+					}
+					section += (char) c;
+					if (section.ends_with("]]>")) {
+						section.resize(section.size() - 3);
+						return section;
+					}
+				}
+			}
+
+			buffer->sputbackc('!');
+		}
+		else {
+			buffer->sputbackc('<');
+		}
+	}
+
 	std::string result;
 	while ((char) buffer->sgetc() != '<') {
 		result += (char) buffer->sbumpc();
