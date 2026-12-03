@@ -59,6 +59,19 @@ std::string escapeJson(const std::string& text)
 	return result;
 }
 
+// place files can hold control characters in names; the page shows them on
+// one line, so they collapse to spaces
+std::string displayName(const std::string& name)
+{
+	std::string result = name;
+	for (char& c : result) {
+		if ((unsigned char) c < 0x20 || c == 0x7f) {
+			c = ' ';
+		}
+	}
+	return result;
+}
+
 void writeTree(std::string& out, RBX::Instance* instance, int& count)
 {
 	++count;
@@ -66,7 +79,7 @@ void writeTree(std::string& out, RBX::Instance* instance, int& count)
 	out += "{\"className\":\"";
 	out += escapeJson(instance->getClassName().toString());
 	out += "\",\"name\":\"";
-	out += escapeJson(instance->getName());
+	out += escapeJson(displayName(instance->getName()));
 	out += "\"";
 
 	const std::shared_ptr<const std::vector<std::shared_ptr<RBX::Instance>>> children = instance->getChildren2();
@@ -135,10 +148,10 @@ EMSCRIPTEN_KEEPALIVE const char* rbx_load_place(const char* xml, int runScripts)
 	try {
 		RBX::Profiling::init(true);
 
-		// a browser has no install directory, so the virtual fs stands in
+		// a browser has no install directory, so the virtual fs stands in. this
+		// runs before the content provider's constructor looks the folder up.
 		std::error_code fsError;
 		std::filesystem::create_directories("/content", fsError);
-		RBX::ContentProvider::singleton().setAssetFolder("/content");
 
 		static RBX::FactoryRegistrator registerFactoryObjects;
 
