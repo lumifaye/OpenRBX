@@ -1,5 +1,100 @@
 #include "util/AudioSystem.h"
 
+#include <G3D/platform.h>
+
+#ifdef G3D_WASM
+
+#include <cstddef>
+#include <memory>
+#include <string>
+#include <vector>
+
+// the web client has no audio backend yet; every call is a no-op so Sound
+// instances still load, play and report state without an audio device
+namespace RBX::Audio {
+
+namespace Preset {
+
+#define WEB_REVERB(name) const ReverbProperties name = {0, 0, 0, 0.0f, 0.0f, 0, 0.0f, 0, 0.0f, 0.0f};
+WEB_REVERB(Off)
+WEB_REVERB(Generic)
+WEB_REVERB(PaddedCell)
+WEB_REVERB(Bathroom)
+WEB_REVERB(LivingRoom)
+WEB_REVERB(StoneRoom)
+WEB_REVERB(Auditorium)
+WEB_REVERB(ConcertHall)
+WEB_REVERB(Cave)
+WEB_REVERB(Arena)
+WEB_REVERB(Hangar)
+WEB_REVERB(CarpettedHallway)
+WEB_REVERB(Hallway)
+WEB_REVERB(StoneCorridor)
+WEB_REVERB(Alley)
+WEB_REVERB(Forest)
+WEB_REVERB(City)
+WEB_REVERB(Mountains)
+WEB_REVERB(Quarry)
+WEB_REVERB(Plain)
+WEB_REVERB(ParkingLot)
+WEB_REVERB(SewerPipe)
+WEB_REVERB(UnderWater)
+#undef WEB_REVERB
+
+} // namespace Preset
+
+struct SoundData
+{
+	bool is3D = false;
+	float minDistance = 1.0f;
+	float maxDistance = 10000.0f;
+	int channels = 0;
+	int sampleRate = 0;
+	std::vector<float> samples;
+	std::size_t frames = 0;
+	std::size_t loopStart = 0;
+	std::size_t loopEnd = 0;
+	std::string module;
+};
+
+struct System::Impl
+{
+};
+
+bool Channel::isPlaying() const { return system != nullptr; }
+bool Channel::isPaused() const { return false; }
+void Channel::setPaused(bool paused) const {}
+void Channel::setVolume(float volume) const {}
+void Channel::setLooped(bool looped) const {}
+void Channel::set3DAttributes(const Vector& position, const Vector& velocity) const {}
+void Channel::setUserData(void* userData) const {}
+void Channel::setEndCallback(EndCallback callback) const {}
+void Channel::stop() const {}
+
+System::System() : impl(std::make_unique<Impl>()) {}
+System::~System() = default;
+std::string System::getVersion() const { return "web"; }
+bool System::set3DSettings(float dopplerScale, float distanceFactor, float rolloffScale) { return false; }
+void System::set3DListenerAttributes(const Vector&, const Vector&, const Vector&, const Vector&) {}
+void System::setReverbProperties(const ReverbProperties&) {}
+
+std::shared_ptr<SoundData> System::createSound(const std::string& data, bool is3D)
+{
+	std::shared_ptr<SoundData> sound = std::make_shared<SoundData>();
+	sound->is3D = is3D;
+	return sound;
+}
+
+void System::releaseSound(const std::shared_ptr<SoundData>&) {}
+Channel System::playSound(const std::shared_ptr<SoundData>&, bool paused) { return Channel(); }
+void System::update() {}
+std::size_t System::getMemoryUsed(const SoundData& sound) { return sound.samples.size() * sizeof(float); }
+Voice* System::find(const Channel& channel) { return nullptr; }
+
+} // namespace RBX::Audio
+
+#else
+
 #define AL_ALEXT_PROTOTYPES
 #include <AL/al.h>
 #include <AL/alc.h>
@@ -765,3 +860,5 @@ void Channel::stop() const
 }
 
 } // namespace RBX::Audio
+
+#endif // G3D_WASM
