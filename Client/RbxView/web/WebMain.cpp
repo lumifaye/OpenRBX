@@ -20,6 +20,9 @@ namespace {
 
 std::unique_ptr<RBX::Web::WebPlay> play;
 std::string logLines;
+// the page reads this string through a raw pointer, so it has to outlive the
+// call that produced it
+std::string report;
 
 std::string escapeJson(const std::string& text)
 {
@@ -126,14 +129,16 @@ extern "C" {
 EMSCRIPTEN_KEEPALIVE void rbx_shutdown()
 {
 	play.reset();
+	logLines.clear();
+	report.clear();
 }
 
 // loads a place and returns the log for it. an empty log with ok=true means
 // the session is live and the page can start calling rbx_step.
 EMSCRIPTEN_KEEPALIVE const char* rbx_play_start(const char* xml)
 {
+	report.clear();
 	logLines.clear();
-	static std::string report;
 
 	PageLog pageLog;
 
@@ -153,7 +158,6 @@ EMSCRIPTEN_KEEPALIVE const char* rbx_play_start(const char* xml)
 
 EMSCRIPTEN_KEEPALIVE const char* rbx_scene()
 {
-	static std::string report;
 	report.clear();
 
 	if (!play || !play->isLoaded()) {
@@ -174,8 +178,8 @@ EMSCRIPTEN_KEEPALIVE const char* rbx_scene()
 
 EMSCRIPTEN_KEEPALIVE const char* rbx_step(float dt)
 {
+	report.clear();
 	logLines.clear();
-	static std::string report;
 
 	if (!play || !play->isLoaded()) {
 		return finishJson(report, "\"ok\":false");
