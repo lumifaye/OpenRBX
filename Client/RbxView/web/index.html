@@ -98,6 +98,39 @@
   }
   #toast[hidden] { display: none; }
   #toast.error { border-color: #6b3a33; color: var(--error); }
+  #stick {
+    position: fixed;
+    left: 22px;
+    bottom: 22px;
+    width: 132px;
+    height: 132px;
+    border-radius: 50%;
+    border: 2px solid rgba(233, 229, 218, .35);
+    background: rgba(20, 19, 16, .35);
+    touch-action: none;
+  }
+  #stick-knob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 56px;
+    height: 56px;
+    margin: -28px 0 0 -28px;
+    border-radius: 50%;
+    background: rgba(233, 229, 218, .55);
+  }
+  #jump {
+    position: fixed;
+    right: 22px;
+    bottom: 26px;
+    width: 84px;
+    height: 84px;
+    min-height: 0;
+    border-radius: 50%;
+    padding: 0;
+    font-size: 13px;
+    touch-action: none;
+  }
   kbd {
     font: 12px ui-monospace, Menlo, Consolas, monospace;
     padding: 1px 5px;
@@ -112,6 +145,11 @@
 <canvas id="stage" tabindex="0" aria-label="game view"></canvas>
 
 <div id="toast" role="status" aria-live="polite" hidden></div>
+
+<div id="stick" hidden aria-hidden="true">
+  <div id="stick-knob"></div>
+</div>
+<button id="jump" hidden type="button" aria-label="jump">jump</button>
 
 <div id="hud" aria-hidden="true">
   <span><b id="hud-fps">0</b> fps</span>
@@ -237,8 +275,9 @@
     uniforms.alpha = gl.getUniformLocation(prog, 'uAlpha');
     uniforms.lightDir = gl.getUniformLocation(prog, 'uLightDir');
     gl.enable(gl.DEPTH_TEST);
-    gl.enable(gl.CULL_FACE);
-    gl.cullFace(gl.BACK);
+    // a place is a shell of thin walls, so drawing both sides keeps rooms
+    // solid instead of letting you see straight through a wall from inside
+    gl.disable(gl.CULL_FACE);
   }
 
   // a unit cube centred on the origin
@@ -275,6 +314,35 @@
   })();
   var sphereBuffer = null;
 
+  // a twenty segment cylinder lying along the part's long axis, so scaling by
+  // the part size gives the right radius and length
+  var cylinder = (function () {
+    var verts = [];
+    var segments = 20;
+    var point = function (u, along, r) {
+      return [along, Math.cos(u) * r, Math.sin(u) * r];
+    };
+    for (var s = 0; s < segments; s++) {
+      var u0 = s / segments * Math.PI * 2;
+      var u1 = (s + 1) / segments * Math.PI * 2;
+      // side, two triangles
+      var a = point(u0, -0.5, 0.5), b = point(u1, -0.5, 0.5);
+      var c = point(u1, 0.5, 0.5), d = point(u0, 0.5, 0.5);
+      verts.push.apply(verts, a.concat(b, c, a.concat(c, d)));
+      // end caps
+      verts.push.apply(verts, point(u0, 0.5, 0.5).concat(point(u1, 0.5, 0.5), [0.5, 0, 0]));
+      verts.push.apply(verts, point(u0, -0.5, 0.5).concat([-0.5, 0, 0], point(u1, -0.5, 0.5)));
+    }
+    return new Float32Array(verts);
+  })();
+  var cylinderBuffer = null;
+
+  function geometryFor(part) {
+    if (part.shape === 'ball') return { buffer: sphereBuffer, count: sphere.length / 3 };
+    if (part.shape === 'cylinder') return { buffer: cylinderBuffer, count: cylinder.length / 3 };
+    return { buffer: cubeBuffer, count: cube.length / 3 };
+  }
+
   function initBuffers() {
     if (cubeBuffer) return;
     cubeBuffer = gl.createBuffer();
@@ -283,6 +351,9 @@
     sphereBuffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, sphereBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, sphere, gl.STATIC_DRAW);
+    cylinderBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, cylinderBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, cylinder, gl.STATIC_DRAW);
   }
 
   function multiply(a, b) {
@@ -348,6 +419,73 @@
     ];
   }
 
+  // a place is mostly thin walls, so the camera often ends up on the far side
+  // of one. clip the boom to the first part the line from the character to the
+  // camera passes through.
+  function rayHitsBox(origin, direction, maxDistance, part) {
+    var box = part.corners;
+    var low = [Infinity, Infinity, Infinity];
+    var high = [-Infinity, -Infinity, -Infinity];
+    for (var corner = 0; corner < 8; corner++) {
+      for (var axis = 0; axis < 3; axis++) {
+        low[axis] = Math.min(low[axis], box[corner * 3 + axis]);
+        high[axis] = Math.max(high[axis], box[corner * 3 + axis]);
+      }
+    }
+    var near = 0;
+    var far = maxDistance;
+    for (var i = 0; i < 3; i++) {
+      var d = direction[i];
+      var o = origin[i];
+      if (Math.abs(d) < 1e-6) {
+        if (o < low[i] || o > high[i]) return false;
+        continue;
+      }
+      var t1 = (low[i] - o) / d;
+      var t2 = (high[i] - o) / d;
+      if (t1 > t2) { var swap = t1; t1 = t2; t2 = swap; }
+      near = Math.max(near, t1);
+      far = Math.min(far, t2);
+      if (near > far) return false;
+    }
+    return far > 0 && near < maxDistance;
+  }
+
+  function clampCamera(camera, focus, parts) {
+    var offset = [
+      camera.position[0] - focus[0],
+      camera.position[1] - focus[1],
+      camera.position[2] - focus[2]
+    ];
+    var length = Math.hypot(offset[0], offset[1], offset[2]);
+    if (length < 0.01) return camera;
+    var direction = [offset[0] / length, offset[1] / length, offset[2] / length];
+
+    var closest = length;
+    for (var i = 0; i < parts.length; i++) {
+      var part = parts[i];
+      if (!part.corners || part.transparency > 0.6) continue;
+      if (!rayHitsBox(focus, direction, closest, part)) continue;
+      // step inside the hit a little so the near plane doesn't poke through
+      for (var d = 0.4; d < closest; d += 0.25) {
+        if (rayHitsBox(focus, direction, d, part)) {
+          closest = Math.max(0.6, d - 0.3);
+          break;
+        }
+      }
+    }
+
+    if (closest < length) {
+      closest = Math.max(2.2, closest);
+      camera.position = [
+        focus[0] + direction[0] * closest,
+        focus[1] + direction[1] * closest,
+        focus[2] + direction[2] * closest
+      ];
+    }
+    return camera;
+  }
+
   function drawScene() {
     var width = Math.max(1, Math.floor(canvas.clientWidth * (window.devicePixelRatio || 1)));
     var height = Math.max(1, Math.floor(canvas.clientHeight * (window.devicePixelRatio || 1)));
@@ -366,39 +504,74 @@
 
     if (!scene) return;
 
+    var head = null;
+    for (var i = 0; i < scene.parts.length; i++) {
+      if (scene.parts[i].name === 'Head') { head = scene.parts[i]; break; }
+    }
+    if (head) {
+      // look from just behind the head, and never closer than a couple of
+      // studs so the camera doesn't end up inside the character
+      var behind = [
+        scene.camera.position[0] - head.position[0],
+        scene.camera.position[1] - head.position[1],
+        scene.camera.position[2] - head.position[2]
+      ];
+      var length = Math.hypot(behind[0], behind[1], behind[2]) || 1;
+      var focus = [
+        head.position[0] + behind[0] / length * 1.5,
+        head.position[1] + behind[1] / length * 1.5,
+        head.position[2] + behind[2] / length * 1.5
+      ];
+      clampCamera(scene.camera, focus, scene.parts);
+    }
+
     var projection = perspective(scene.camera.fieldOfView, width / height, 0.1, 2000);
     var viewProj = multiply(projection, viewMatrix(scene.camera));
     gl.uniformMatrix4fv(uniforms.viewProj, false, viewProj);
     gl.uniform3f(uniforms.lightDir, 0.4, 0.9, 0.35);
     gl.enableVertexAttribArray(attribs.pos);
 
+    var camera = scene.camera.position;
+    var clear = [];
+    var seeThrough = [];
     for (var i = 0; i < scene.parts.length; i++) {
       var part = scene.parts[i];
-      if (part.transparency > 0.95) continue;
-      var buffer = part.shape === 'ball' ? sphereBuffer : cubeBuffer;
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      if (part.transparency > 0.99) continue;
+      (part.transparency > 0.01 ? seeThrough : clear).push(part);
+    }
+
+    // transparent parts blend back to front, so sort them by distance
+    var depth = function (part) {
+      var dx = part.position[0] - camera[0];
+      var dy = part.position[1] - camera[1];
+      var dz = part.position[2] - camera[2];
+      return dx * dx + dy * dy + dz * dz;
+    };
+    seeThrough.sort(function (a, b) { return depth(b) - depth(a); });
+
+    var drawPart = function (part) {
+      var geometry = geometryFor(part);
+      gl.bindBuffer(gl.ARRAY_BUFFER, geometry.buffer);
       gl.vertexAttribPointer(attribs.pos, 3, gl.FLOAT, false, 0, 0);
 
       var color = hexColor(part.color);
       gl.uniform3f(uniforms.color, color[0], color[1], color[2]);
       gl.uniform1f(uniforms.alpha, 1 - part.transparency);
       gl.uniformMatrix4fv(uniforms.model, false, modelMatrix(part));
+      gl.drawArrays(gl.TRIANGLES, 0, geometry.count);
+    };
 
-      if (part.transparency > 0.01) {
-        gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-        gl.depthMask(false);
-        gl.enable(gl.CULL_FACE);
-        // cylinders and balls read better without winding surprises
-        gl.disable(gl.CULL_FACE);
-        gl.drawArrays(gl.TRIANGLES, 0, part.shape === 'ball' ? sphere.length / 3 : cube.length / 3);
-        gl.enable(gl.CULL_FACE);
-        gl.depthMask(true);
-        gl.disable(gl.BLEND);
-      } else {
-        gl.drawArrays(gl.TRIANGLES, 0, part.shape === 'ball' ? sphere.length / 3 : cube.length / 3);
-      }
+    clear.forEach(drawPart);
+
+    if (seeThrough.length) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      seeThrough.forEach(drawPart);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
     }
+
     gl.disableVertexAttribArray(attribs.pos);
   }
 
@@ -493,6 +666,134 @@
 
   // right click is the classic mouselook button, and never opens a menu
   canvas.addEventListener('contextmenu', function (event) { event.preventDefault(); });
+
+  // ---- touch -----------------------------------------------------------
+
+  var coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  var stick = document.getElementById('stick');
+  var stickKnob = document.getElementById('stick-knob');
+  var jumpButton = document.getElementById('jump');
+  var stickPointer = null;
+  var lookPointer = null;
+  var lookLast = { x: 0, y: 0 };
+  var stickKeys = { up: false, down: false, left: false, right: false };
+
+  if (coarsePointer) {
+    stick.hidden = false;
+    jumpButton.hidden = false;
+    hintEl.textContent = 'drag to look';
+  }
+
+  function press(key, down) {
+    Module.ccall('rbx_key', '', ['number', 'number', 'number', 'number', 'number'],
+      [key, down ? 1 : 0, 0, 0, 0]);
+  }
+
+  function setStickKey(name, down) {
+    // the stick walks with the same keys a keyboard would send
+    var keys = { up: 119, down: 115, left: 97, right: 100 };
+    if (stickKeys[name] === down) return;
+    stickKeys[name] = down;
+    press(keys[name], down);
+  }
+
+  function updateStick(event) {
+    var rect = stick.getBoundingClientRect();
+    var centerX = rect.left + rect.width / 2;
+    var centerY = rect.top + rect.height / 2;
+    var dx = event.clientX - centerX;
+    var dy = event.clientY - centerY;
+    var reach = rect.width / 2 - 18;
+    var length = Math.hypot(dx, dy);
+    if (length > reach) {
+      dx = dx / length * reach;
+      dy = dy / length * reach;
+    }
+    stickKnob.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
+
+    var dead = reach * 0.35;
+    setStickKey('up', dy < -dead);
+    setStickKey('down', dy > dead);
+    setStickKey('left', dx < -dead);
+    setStickKey('right', dx > dead);
+  }
+
+  function releaseStick() {
+    stickPointer = null;
+    stickKnob.style.transform = '';
+    setStickKey('up', false);
+    setStickKey('down', false);
+    setStickKey('left', false);
+    setStickKey('right', false);
+  }
+
+  function releaseLook() {
+    if (lookPointer === null) return;
+    lookPointer = null;
+    Module.ccall('rbx_pointer_button', '', ['number', 'number'], [0, 2]);
+  }
+
+  // touches that start on the stick element itself are for the stick
+  stick.addEventListener('pointerdown', function (event) {
+    if (!running) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (stickPointer !== null) return;
+    stickPointer = event.pointerId;
+    stick.setPointerCapture(event.pointerId);
+    updateStick(event);
+  });
+  stick.addEventListener('pointermove', function (event) {
+    if (event.pointerId !== stickPointer) return;
+    event.preventDefault();
+    updateStick(event);
+  });
+
+  canvas.addEventListener('pointerdown', function (event) {
+    if (event.pointerType !== 'touch' || !running) return;
+    event.preventDefault();
+    // left part of the screen drives the stick, everything else looks around
+    if (event.clientX < canvas.clientWidth * 0.45) {
+      stickPointer = event.pointerId;
+      stickKnob.style.transform = '';
+      updateStick(event);
+    } else {
+      lookPointer = event.pointerId;
+      lookLast = { x: event.clientX, y: event.clientY };
+      Module.ccall('rbx_pointer_button', '', ['number', 'number'], [1, 2]);
+    }
+  });
+
+  canvas.addEventListener('pointermove', function (event) {
+    if (event.pointerType !== 'touch') return;
+    if (event.pointerId === stickPointer) {
+      event.preventDefault();
+      updateStick(event);
+    } else if (event.pointerId === lookPointer) {
+      event.preventDefault();
+      lastCursor.x += event.clientX - lookLast.x;
+      lastCursor.y += event.clientY - lookLast.y;
+      lookLast = { x: event.clientX, y: event.clientY };
+      Module.ccall('rbx_pointer_move', '', ['number', 'number'], [lastCursor.x, lastCursor.y]);
+    }
+  });
+
+  function endTouch(event) {
+    if (event.pointerId === stickPointer) releaseStick();
+    if (event.pointerId === lookPointer) releaseLook();
+  }
+  canvas.addEventListener('pointerup', endTouch);
+  canvas.addEventListener('pointercancel', endTouch);
+  stick.addEventListener('pointerup', endTouch);
+  stick.addEventListener('pointercancel', endTouch);
+
+  jumpButton.addEventListener('pointerdown', function (event) {
+    event.preventDefault();
+    jumpButton.setPointerCapture(event.pointerId);
+    press(32, true);
+  });
+  jumpButton.addEventListener('pointerup', function () { press(32, false); });
+  jumpButton.addEventListener('pointercancel', function () { press(32, false); });
 
   // ---- session ---------------------------------------------------------
 
