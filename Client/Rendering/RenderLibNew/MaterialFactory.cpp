@@ -7,7 +7,6 @@
 #include <OgreLogManager.h>
 #include <OgreTextureManager.h>
 #include <algorithm>
-#include <cstdio>
 #include <sstream>
 #include <stdexcept>
 
@@ -113,6 +112,10 @@ G3D::ReferenceCountedPointer<G3D::Texture> MegaTextureProxy::resolve(G3D::Render
 
 G3D::ReferenceCountedPointer<RenderNew::TextureProxy> MaterialFactory::getSurfacesTexture(G3D::Color3 tint)
 {
+	if (surfacesTexture.isNull()) {
+		return RenderNew::TextureProxyRef();
+	}
+
 	return surfacesTexture->shade(tint, RenderNew::TextureProxyRef());
 }
 
@@ -179,16 +182,35 @@ G3D::ReferenceCountedPointer<RenderNew::Material> MaterialFactory::getMaterial(A
 	return result;
 }
 
+// the three textures below ship in the desktop asset pack and are not in the
+// web build, so a missing one is not fatal: the material falls back to flat
+// colour until the content is there
+static std::string tryAssetFile(const char* path)
+{
+	try {
+		return ContentProvider::singleton().getAssetFile(path);
+	}
+	catch (const std::exception& e) {
+		G3D::debugPrintf("material factory: %s missing (%s)\n", path, e.what());
+		return std::string();
+	}
+}
+
 MaterialFactory::MaterialFactory(G3D::TextureManager* textureManager)
 {
-	surfacesTexture = new RenderNew::TextureProxy(
-		*textureManager, ContentProvider::singleton().getAssetFile("textures\\surfaces.png"), true
-	);
-	fileMeshTexture = new RenderNew::TextureProxy(
-		*textureManager, ContentProvider::singleton().getAssetFile("textures\\JohnTex.png"), false
-	);
-	megaTexture =
-		new MegaTextureProxy(*textureManager, ContentProvider::singleton().getAssetFile("textures\\SurfacesStrip.png"));
+	const std::string surfaces = tryAssetFile("textures\\surfaces.png");
+	const std::string johnTex = tryAssetFile("textures\\JohnTex.png");
+	const std::string strip = tryAssetFile("textures\\SurfacesStrip.png");
+
+	if (!surfaces.empty()) {
+		surfacesTexture = new RenderNew::TextureProxy(*textureManager, surfaces, true);
+	}
+	if (!johnTex.empty()) {
+		fileMeshTexture = new RenderNew::TextureProxy(*textureManager, johnTex, false);
+	}
+	if (!strip.empty()) {
+		megaTexture = new MegaTextureProxy(*textureManager, strip);
+	}
 }
 
 } // namespace RBX::ViewNew
