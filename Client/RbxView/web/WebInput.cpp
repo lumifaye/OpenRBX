@@ -44,16 +44,17 @@ void WebInput::setKeyState(SDLKey key, bool down)
 
 void WebInput::pointerMoved(float x, float y)
 {
-	const G3D::Vector2 sent = cursor;
 	cursor = G3D::Vector2(x, y);
 
 	if (wrapMode == WRAP_CENTER) {
-		// locked mouse: the page keeps handing us absolute positions, so the
-		// movement since the last event becomes the look delta
-		const G3D::Vector2 delta = cursor - sent;
-		cursor = sent;
+		// locked mouse: the page hands us a moving cursor position, and the
+		// offset from where the engine last saw it becomes the look delta.
+		// unlike wrapping we don't fold the cursor back, or the next delta
+		// would count the same movement again
+		const G3D::Vector2 delta = cursor - lastSent;
 
 		if (dataModel && (delta.x != 0.0f || delta.y != 0.0f)) {
+			lastSent = cursor;
 			DataModel::Lock lock(dataModel);
 			dataModel->getWorkspace()->onWrapMouse(delta);
 			dataModel->processGui(UIEvent(this, UIEvent::MOUSE_DELTA, G3D::Vector2int16(delta), viewport));
@@ -73,6 +74,7 @@ void WebInput::pointerButton(bool down, int button)
 		return;
 	}
 
+	// the page reports DOM button numbers: 0 left, 1 middle, 2 right
 	const bool right = button == 2;
 	sendMouseEvent(right ? (down ? UIEvent::MOUSE_RIGHT_BUTTON_DOWN : UIEvent::MOUSE_RIGHT_BUTTON_UP)
 						 : (down ? UIEvent::MOUSE_LEFT_BUTTON_DOWN : UIEvent::MOUSE_LEFT_BUTTON_UP),
@@ -99,6 +101,7 @@ UserInputBase::WrapMode WebInput::getWrapMode() const
 void WebInput::centerCursor()
 {
 	cursor = G3D::Vector2(viewport.x, viewport.y) * 0.5f;
+	lastSent = cursor;
 }
 
 void WebInput::syncModifiers(SDLMod mod)
