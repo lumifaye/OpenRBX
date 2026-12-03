@@ -62,6 +62,11 @@ public:
 	void setSkeletonName(const String& name) { (void) name; }
 
 private:
+	VertexData* mSharedVertexData = nullptr;
+
+public:
+	/** the shared vertex data the client builds its one big mesh around */
+	VertexData* sharedVertexData = nullptr;
 	std::vector<SubMesh*> mSubMeshes;
 	AxisAlignedBox mBounds;
 	Real mBoundRadius = 0.0f;
