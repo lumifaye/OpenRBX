@@ -79,12 +79,17 @@ class VertexBufferBinding
 {
 public:
 	void setBinding(unsigned short index, const HardwareVertexBufferSharedPtr& buffer) { mBuffers[index] = buffer; }
-	const HardwareVertexBufferSharedPtr& getBuffer(unsigned short index) const { return mBuffers[index]; }
+	const HardwareVertexBufferSharedPtr& getBuffer(unsigned short index) const
+	{
+		std::map<unsigned short, HardwareVertexBufferSharedPtr>::const_iterator found = mBuffers.find(index);
+		return found == mBuffers.end() ? mEmpty : found->second;
+	}
 	bool isBufferBound(unsigned short index) const { return mBuffers.find(index) != mBuffers.end(); }
 	unsigned short getBufferCount(void) const { return (unsigned short) mBuffers.size(); }
 
 private:
 	std::map<unsigned short, HardwareVertexBufferSharedPtr> mBuffers;
+	HardwareVertexBufferSharedPtr mEmpty;
 };
 
 class VertexData
