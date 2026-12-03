@@ -121,7 +121,7 @@ public:
 	static GLDevice* singletonPtr(void);
 
 	/** attaches to the page's canvas, or 0 when there is no webgl2 */
-	bool attach(const char* canvasSelector = "#canvas");
+	bool attach(const char* canvasSelector = "#stage", int width = 800, int height = 600);
 
 	unsigned int width(void) const { return mWidth; }
 	unsigned int height(void) const { return mHeight; }
@@ -154,6 +154,9 @@ public:
 	void uploadIndices16(unsigned int buffer, const unsigned short* indices, size_t count);
 	void uploadIndices32(unsigned int buffer, const unsigned int* indices, size_t count);
 
+	/** the last vertex buffer uploaded, drawPrimitives uses it for plain draws */
+	unsigned int currentVertexBuffer = 0;
+
 	void drawIndexed(gl::PrimitiveType primitive, unsigned int vertexBuffer, unsigned int indexBuffer,
 		size_t indexCount, bool indices32, const gl::DrawParams& params);
 	void drawOverlayQuad(unsigned int texture, const float quad[8], const float uv[8], const float colour[4]);
@@ -181,6 +184,10 @@ private:
 	Program* mPrograms[MAX_PROGRAMS] = { nullptr };
 
 	gl::DrawParams mCurrentParams;
+
+	/** the page's webgl2 context, kept so frame resizes can retarget it */
+	int mContext = 0;
+	int mViewport[4] = { 0, 0, 0, 0 };
 
 	unsigned int mWidth = 0;
 	unsigned int mHeight = 0;
