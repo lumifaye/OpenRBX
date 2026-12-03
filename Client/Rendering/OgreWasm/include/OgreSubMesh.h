@@ -30,7 +30,7 @@ public:
 	{
 		(void) lodIndex;
 		op.vertexData = vertexData;
-		op.operationType = (operationType == OT_TRIANGLE_FAN) ? RenderOperation::OT_TRIANGLE_FAN : RenderOperation::OT_TRIANGLE_LIST;
+		op.operationType = (operationType == RenderOperation::OT_TRIANGLE_FAN) ? RenderOperation::OT_TRIANGLE_FAN : RenderOperation::OT_TRIANGLE_LIST;
 		op.indexData = indexData;
 		op.useIndexes = true;
 	}
