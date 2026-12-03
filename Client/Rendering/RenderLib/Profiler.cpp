@@ -8,6 +8,10 @@
 #include <GLG3D/DXCaps.h>
 #include <intrin.h>
 #include <windows.h>
+#elif defined(G3D_WASM)
+#include <cstdlib>
+#include <cstring>
+#include <emscripten/emscripten.h>
 #else
 #include <cstdlib>
 #include <cstring>
@@ -25,6 +29,41 @@ static std::string getMaxRes();
 static int getRam();
 
 bool SpecData::glLoaded;
+
+#ifdef G3D_WASM
+
+// there is no gpu caps registry in the browser; the renderer reports itself
+static float getShaderModel()
+{
+	return 2.0f;
+}
+
+static int getVideoMemory()
+{
+	return 0;
+}
+
+static std::string getCPUMake()
+{
+	return "wasm";
+}
+
+static int getCPUSpeed()
+{
+	return 0;
+}
+
+static std::string getMaxRes()
+{
+	return "0x0";
+}
+
+static int getRam()
+{
+	return (int) (EM_ASM_INT({ return navigator.deviceMemory || 0; }));
+}
+
+#else
 
 static float getShaderModel()
 {
@@ -229,10 +268,17 @@ static int getRam()
 
 #endif
 
+#endif
+
 SpecData::SpecData()
+#ifdef G3D_WASM
+	: shaderModel(getShaderModel()), videoMemory(getVideoMemory()), CPUSpeed(getCPUSpeed()), glVendor("none"),
+	  gfxcard("none"), cpu(getCPUMake()), ram(getRam()), resolution(getMaxRes())
+#else
 	: shaderModel(glLoaded ? getShaderModel() : 0.0f), videoMemory(getVideoMemory()), CPUSpeed(getCPUSpeed()),
 	  glVendor(glLoaded ? G3D::GLCaps::vendor() : "?"), gfxcard(glLoaded ? G3D::GLCaps::renderer() : "?"),
 	  cpu(getCPUMake()), ram(getRam()), resolution(getMaxRes())
+#endif
 {
 }
 
