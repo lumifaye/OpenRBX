@@ -3,273 +3,609 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenRBX web</title>
+<title>openrbx web</title>
 <style>
   :root {
-    color-scheme: light dark;
-    --bg: #f7f6f3;
-    --panel: #fffdf9;
-    --ink: #23211d;
-    --muted: #6b675f;
-    --line: #e2ded6;
-    --accent: #3f6a4a;
-    --warn: #8a6320;
-    --error: #98352c;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #1b1a17;
-      --panel: #232218;
-      --ink: #e8e4da;
-      --muted: #a5a094;
-      --line: #3a382f;
-      --accent: #8fbf9a;
-      --warn: #d8b46a;
-      --error: #e09086;
-    }
+    color-scheme: dark;
+    --bg: #171614;
+    --panel: #201f1b;
+    --ink: #e9e5da;
+    --muted: #a09a8c;
+    --line: #35322b;
+    --accent: #cfa14a;
+    --error: #e09086;
   }
   * { box-sizing: border-box; }
+  html, body { height: 100%; }
   body {
     margin: 0;
-    font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
     background: var(--bg);
     color: var(--ink);
+    font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    overflow: hidden;
   }
-  main {
-    max-width: 1180px;
-    margin: 0 auto;
-    padding: 24px 16px 48px;
+  #stage {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    background: #23211c;
+    touch-action: none;
   }
-  header {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 16px;
-    align-items: end;
-    justify-content: space-between;
-    padding-bottom: 16px;
-    border-bottom: 1px solid var(--line);
+  .overlay {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: rgba(20, 19, 16, 0.82);
   }
-  h1 { font-size: 22px; margin: 0; font-weight: 650; }
-  p.lede { margin: 4px 0 0; color: var(--muted); max-width: 62ch; }
-  .controls { display: flex; gap: 10px; align-items: center; }
+  .overlay[hidden] { display: none; }
+  .card {
+    width: min(520px, 100%);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 22px 24px;
+  }
+  .card h1 { margin: 0 0 6px; font-size: 19px; font-weight: 650; }
+  .card p { margin: 0 0 16px; color: var(--muted); }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; }
   button {
     font: inherit;
-    padding: 9px 14px;
+    padding: 9px 15px;
+    min-height: 40px;
     border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--panel);
+    border-radius: 7px;
+    background: #2a2823;
     color: var(--ink);
     cursor: pointer;
   }
   button:hover { border-color: var(--accent); }
-  button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-  button:disabled { opacity: .55; cursor: progress; }
-  .grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-    gap: 20px;
-    margin-top: 20px;
-  }
-  @media (max-width: 860px) {
-    .grid { grid-template-columns: 1fr; }
-  }
-  section {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 14px 16px;
-    min-width: 0;
-  }
-  h2 {
-    font-size: 13px;
-    text-transform: uppercase;
-    letter-spacing: .06em;
+  button:focus-visible, #stage:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: #3a3223; border-color: #5a4a2c; }
+  button:disabled { opacity: .5; cursor: default; }
+  #hud {
+    position: fixed;
+    left: 16px;
+    bottom: 16px;
+    display: flex;
+    gap: 14px;
+    padding: 7px 12px;
+    border-radius: 6px;
+    background: rgba(20, 19, 16, 0.66);
     color: var(--muted);
-    margin: 0 0 10px;
+    font-size: 12px;
+    pointer-events: none;
   }
-  #status { color: var(--muted); margin: 0 0 10px; }
-  #status.error { color: var(--error); }
-  pre {
-    margin: 0;
-    font: 12.5px/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  #hud b { color: var(--ink); font-weight: 550; }
+  #toast {
+    position: fixed;
+    left: 50%;
+    top: 18px;
+    transform: translateX(-50%);
+    max-width: min(680px, calc(100% - 32px));
+    padding: 9px 14px;
+    border-radius: 6px;
+    background: rgba(20, 19, 16, 0.9);
+    border: 1px solid var(--line);
+    font-size: 12.5px;
+    color: var(--muted);
     white-space: pre-wrap;
-    word-break: break-word;
-    max-height: 70vh;
+    max-height: 40vh;
     overflow: auto;
   }
-  .log-line { display: block; }
-  .log-warn { color: var(--warn); }
-  .log-error { color: var(--error); }
-  .tree-line { display: block; }
-  .tree-name { color: var(--muted); }
-  .summary {
-    display: flex;
-    gap: 18px;
-    margin-top: 10px;
-    color: var(--muted);
-    font-size: 13px;
+  #toast[hidden] { display: none; }
+  #toast.error { border-color: #6b3a33; color: var(--error); }
+  kbd {
+    font: 12px ui-monospace, Menlo, Consolas, monospace;
+    padding: 1px 5px;
+    border: 1px solid var(--line);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    background: #2a2823;
   }
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <div>
-      <h1>OpenRBX web</h1>
-      <p class="lede">the engine compiled to wasm. open a place file and it builds the datamodel, runs the scripts and reports the tree.</p>
-    </div>
-    <div class="controls">
-      <input id="file" type="file" accept=".xml,.rbxlx,.rbxl" hidden>
-      <button id="open" type="button">open place file</button>
-      <button id="sample" type="button">load sample</button>
-    </div>
-  </header>
+<canvas id="stage" tabindex="0" aria-label="game view"></canvas>
 
-  <div class="grid">
-    <section>
-      <h2>instance tree</h2>
-      <div id="summary" class="summary"></div>
-      <pre id="tree" aria-live="polite"></pre>
-    </section>
-    <section>
-      <h2>engine log</h2>
-      <p id="status">nothing loaded yet.</p>
-      <pre id="log" aria-live="polite"></pre>
-    </section>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<div id="hud" aria-hidden="true">
+  <span><b id="hud-fps">0</b> fps</span>
+  <span><b id="hud-parts">0</b> parts</span>
+  <span id="hud-hint">click to play</span>
+</div>
+
+<div id="overlay" class="overlay">
+  <div class="card">
+    <h1>openrbx web</h1>
+    <p id="overlay-text">load a place, then click the view to take control. <kbd>w</kbd>
+      <kbd>a</kbd> <kbd>s</kbd> <kbd>d</kbd> walk, <kbd>space</kbd> jump, <kbd>esc</kbd> release the mouse.</p>
+    <div class="row">
+      <button id="sample" class="primary" type="button">load sample</button>
+      <input id="file" type="file" accept=".xml,.rbxlx" hidden>
+      <button id="open" type="button">open place file</button>
+      <button id="resume" type="button" hidden>back to the game</button>
+    </div>
   </div>
-</main>
+</div>
+
 <script>
 (function () {
+  var canvas = document.getElementById('stage');
+  var overlay = document.getElementById('overlay');
+  var overlayText = document.getElementById('overlay-text');
+  var toast = document.getElementById('toast');
+  var fpsEl = document.getElementById('hud-fps');
+  var partsEl = document.getElementById('hud-parts');
+  var hintEl = document.getElementById('hud-hint');
+  var sampleBtn = document.getElementById('sample');
+  var openBtn = document.getElementById('open');
+  var resumeBtn = document.getElementById('resume');
+  var fileInput = document.getElementById('file');
+  var gl = canvas.getContext('webgl', { antialias: true });
+
+  var running = false;
+  var scene = null;
+  var frameTimes = [];
+  var lastFrame = 0;
+  var toastTimer = 0;
+
   var Module = {
-    onRuntimeInitialized: function () {
-      window.__rbxReady = true;
-      setStatus('');
-    }
+    onRuntimeInitialized: function () { window.__rbxReady = true; }
   };
   window.Module = Module;
 
-  var statusEl = document.getElementById('status');
-  var treeEl = document.getElementById('tree');
-  var logEl = document.getElementById('log');
-  var summaryEl = document.getElementById('summary');
-  var openBtn = document.getElementById('open');
-  var sampleBtn = document.getElementById('sample');
-  var fileInput = document.getElementById('file');
-
-  function setStatus(text, isError) {
-    statusEl.textContent = text;
-    statusEl.classList.toggle('error', !!isError);
+  function showToast(text, isError) {
+    toast.textContent = text.trim();
+    toast.classList.toggle('error', !!isError);
+    toast.hidden = !text;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.hidden = true; }, 6000);
   }
 
-  function busy(state) {
-    openBtn.disabled = state;
+  function busy(state, label) {
     sampleBtn.disabled = state;
+    openBtn.disabled = state;
+    if (label) overlayText.textContent = label;
   }
 
-  function renderLog(text) {
-    logEl.textContent = '';
-    if (!text) return;
-    text.split('\n').forEach(function (line) {
-      if (!line) return;
-      var tab = line.indexOf('\t');
-      var kind = tab >= 0 ? line.slice(0, tab) : 'log';
-      var message = tab >= 0 ? line.slice(tab + 1) : line;
-      var span = document.createElement('span');
-      span.className = 'log-line log-' + kind;
-      span.textContent = message;
-      logEl.appendChild(span);
-    });
+  function engineLog(report, isError) {
+    var log = (report && report.log) || '';
+    if (!log) return;
+    showToast(log, isError || !!(report && report.ok === false));
   }
 
-  function renderTree(node, depth, count) {
-    var span = document.createElement('span');
-    span.className = 'tree-line';
-    span.style.paddingLeft = (depth * 16) + 'px';
-    span.textContent = node.className;
-    if (node.name && node.name !== node.className) {
-      var name = document.createElement('span');
-      name.className = 'tree-name';
-      name.textContent = ' "' + node.name + '"';
-      span.appendChild(name);
+  // ---- rendering -------------------------------------------------------
+
+  var vsSource =
+    'attribute vec3 aPos;' +
+    'uniform mat4 uViewProj;' +
+    'uniform mat4 uModel;' +
+    'varying vec3 vNormal;' +
+    'varying vec3 vWorld;' +
+    'void main() {' +
+    '  vec4 world = uModel * vec4(aPos, 1.0);' +
+    '  vWorld = world.xyz;' +
+    '  vNormal = normalize(mat3(uModel) * aPos);' +
+    '  gl_Position = uViewProj * world;' +
+    '}';
+
+  var fsSource =
+    'precision mediump float;' +
+    'varying vec3 vNormal;' +
+    'varying vec3 vWorld;' +
+    'uniform vec3 uColor;' +
+    'uniform float uAlpha;' +
+    'uniform vec3 uLightDir;' +
+    'void main() {' +
+    '  float light = 0.55 + 0.45 * max(dot(normalize(vNormal), normalize(uLightDir)), 0.0);' +
+    '  gl_FragColor = vec4(uColor * light, uAlpha);' +
+    '}';
+
+  function makeShader(type, source) {
+    var shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      throw new Error(gl.getShaderInfoLog(shader));
     }
-    count.value += 1;
-    treeEl.appendChild(span);
-    (node.children || []).forEach(function (child) {
-      renderTree(child, depth + 1, count);
-    });
+    return shader;
   }
 
-  function loadPlace(xml) {
-    busy(true);
-    setStatus('loading…');
-    treeEl.textContent = '';
-    logEl.textContent = '';
-    summaryEl.textContent = '';
+  var program = null;
+  var attribs = {};
+  var uniforms = {};
+
+  function initGL() {
+    if (program) return;
+    var prog = gl.createProgram();
+    gl.attachShader(prog, makeShader(gl.VERTEX_SHADER, vsSource));
+    gl.attachShader(prog, makeShader(gl.FRAGMENT_SHADER, fsSource));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(prog));
+    }
+    program = prog;
+    attribs.pos = gl.getAttribLocation(prog, 'aPos');
+    uniforms.viewProj = gl.getUniformLocation(prog, 'uViewProj');
+    uniforms.model = gl.getUniformLocation(prog, 'uModel');
+    uniforms.color = gl.getUniformLocation(prog, 'uColor');
+    uniforms.alpha = gl.getUniformLocation(prog, 'uAlpha');
+    uniforms.lightDir = gl.getUniformLocation(prog, 'uLightDir');
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+  }
+
+  // a unit cube centred on the origin
+  var cube = new Float32Array([
+    -0.5,-0.5, 0.5,  0.5,-0.5, 0.5,  0.5, 0.5, 0.5, -0.5,-0.5, 0.5,  0.5, 0.5, 0.5, -0.5, 0.5, 0.5,
+     0.5,-0.5,-0.5, -0.5,-0.5,-0.5, -0.5, 0.5,-0.5,  0.5,-0.5,-0.5, -0.5, 0.5,-0.5,  0.5, 0.5,-0.5,
+     0.5,-0.5, 0.5,  0.5,-0.5,-0.5,  0.5, 0.5,-0.5,  0.5,-0.5, 0.5,  0.5, 0.5,-0.5,  0.5, 0.5, 0.5,
+    -0.5,-0.5,-0.5, -0.5,-0.5, 0.5, -0.5, 0.5, 0.5, -0.5,-0.5,-0.5, -0.5, 0.5, 0.5, -0.5, 0.5,-0.5,
+    -0.5, 0.5, 0.5,  0.5, 0.5, 0.5,  0.5, 0.5,-0.5, -0.5, 0.5, 0.5,  0.5, 0.5,-0.5, -0.5, 0.5,-0.5,
+    -0.5,-0.5,-0.5,  0.5,-0.5,-0.5,  0.5,-0.5, 0.5, -0.5,-0.5,-0.5,  0.5,-0.5, 0.5, -0.5,-0.5, 0.5
+  ]);
+  var cubeBuffer = null;
+
+  // a twelve segment sphere, scaled per instance
+  var sphere = (function () {
+    var verts = [];
+    var segments = 12;
+    var rings = 8;
+    for (var r = 0; r < rings; r++) {
+      var v0 = r / rings * Math.PI;
+      var v1 = (r + 1) / rings * Math.PI;
+      for (var s = 0; s < segments; s++) {
+        var u0 = s / segments * Math.PI * 2;
+        var u1 = (s + 1) / segments * Math.PI * 2;
+        var p = function (u, v) {
+          return [Math.cos(u) * Math.sin(v) * 0.5, Math.cos(v) * 0.5, Math.sin(u) * Math.sin(v) * 0.5];
+        };
+        var a = p(u0, v0), b = p(u1, v0), c = p(u1, v1), d = p(u0, v1);
+        verts.push.apply(verts, a.concat(b, c));
+        verts.push.apply(verts, a.concat(c, d));
+      }
+    }
+    return new Float32Array(verts);
+  })();
+  var sphereBuffer = null;
+
+  function initBuffers() {
+    if (cubeBuffer) return;
+    cubeBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, cubeBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, cube, gl.STATIC_DRAW);
+    sphereBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, sphereBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, sphere, gl.STATIC_DRAW);
+  }
+
+  function multiply(a, b) {
+    var out = new Float32Array(16);
+    for (var c = 0; c < 4; c++) {
+      for (var r = 0; r < 4; r++) {
+        out[c * 4 + r] =
+          a[0 * 4 + r] * b[c * 4 + 0] +
+          a[1 * 4 + r] * b[c * 4 + 1] +
+          a[2 * 4 + r] * b[c * 4 + 2] +
+          a[3 * 4 + r] * b[c * 4 + 3];
+      }
+    }
+    return out;
+  }
+
+  function perspective(fov, aspect, near, far) {
+    var f = 1 / Math.tan(fov / 2);
+    var out = new Float32Array(16);
+    out[0] = f / aspect;
+    out[5] = f;
+    out[10] = (far + near) / (near - far);
+    out[11] = -1;
+    out[14] = (2 * far * near) / (near - far);
+    return out;
+  }
+
+  // the rotation arrives row major: the columns are the frame's right, up
+  // and look axes, and g3d looks down the negative look axis. the view matrix
+  // is that frame inverted, so its rows are those columns.
+  function viewMatrix(camera) {
+    var r = camera.rotation;
+    var t = camera.position;
+    return new Float32Array([
+      r[0], r[3], r[6], 0,
+      r[1], r[4], r[7], 0,
+      r[2], r[5], r[8], 0,
+      -(r[0]*t[0] + r[3]*t[1] + r[6]*t[2]),
+      -(r[1]*t[0] + r[4]*t[1] + r[7]*t[2]),
+      -(r[2]*t[0] + r[5]*t[1] + r[8]*t[2]),
+      1
+    ]);
+  }
+
+  function modelMatrix(part) {
+    var r = part.rotation;
+    var p = part.position;
+    var s = part.size;
+    // each column is a part axis, scaled by that axis of the size
+    return new Float32Array([
+      r[0] * s[0], r[3] * s[0], r[6] * s[0], 0,
+      r[1] * s[1], r[4] * s[1], r[7] * s[1], 0,
+      r[2] * s[2], r[5] * s[2], r[8] * s[2], 0,
+      p[0], p[1], p[2], 1
+    ]);
+  }
+
+  function hexColor(hex) {
+    return [
+      parseInt(hex.slice(1, 3), 16) / 255,
+      parseInt(hex.slice(3, 5), 16) / 255,
+      parseInt(hex.slice(5, 7), 16) / 255
+    ];
+  }
+
+  function drawScene() {
+    var width = Math.max(1, Math.floor(canvas.clientWidth * (window.devicePixelRatio || 1)));
+    var height = Math.max(1, Math.floor(canvas.clientHeight * (window.devicePixelRatio || 1)));
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+
+    initGL();
+    initBuffers();
+
+    gl.viewport(0, 0, width, height);
+    gl.clearColor(0.55, 0.68, 0.82, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(program);
+
+    if (!scene) return;
+
+    var projection = perspective(scene.camera.fieldOfView, width / height, 0.1, 2000);
+    var viewProj = multiply(projection, viewMatrix(scene.camera));
+    gl.uniformMatrix4fv(uniforms.viewProj, false, viewProj);
+    gl.uniform3f(uniforms.lightDir, 0.4, 0.9, 0.35);
+    gl.enableVertexAttribArray(attribs.pos);
+
+    for (var i = 0; i < scene.parts.length; i++) {
+      var part = scene.parts[i];
+      if (part.transparency > 0.95) continue;
+      var buffer = part.shape === 'ball' ? sphereBuffer : cubeBuffer;
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.vertexAttribPointer(attribs.pos, 3, gl.FLOAT, false, 0, 0);
+
+      var color = hexColor(part.color);
+      gl.uniform3f(uniforms.color, color[0], color[1], color[2]);
+      gl.uniform1f(uniforms.alpha, 1 - part.transparency);
+      gl.uniformMatrix4fv(uniforms.model, false, modelMatrix(part));
+
+      if (part.transparency > 0.01) {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.depthMask(false);
+        gl.enable(gl.CULL_FACE);
+        // cylinders and balls read better without winding surprises
+        gl.disable(gl.CULL_FACE);
+        gl.drawArrays(gl.TRIANGLES, 0, part.shape === 'ball' ? sphere.length / 3 : cube.length / 3);
+        gl.enable(gl.CULL_FACE);
+        gl.depthMask(true);
+        gl.disable(gl.BLEND);
+      } else {
+        gl.drawArrays(gl.TRIANGLES, 0, part.shape === 'ball' ? sphere.length / 3 : cube.length / 3);
+      }
+    }
+    gl.disableVertexAttribArray(attribs.pos);
+  }
+
+  // ---- input -----------------------------------------------------------
+
+  var pointerLocked = false;
+  var lastCursor = { x: 0, y: 0 };
+
+  function sendKey(event, down) {
+    if (!running) return;
+    var key = event.key.length === 1 ? event.key.toLowerCase().charCodeAt(0) :
+      ({ ' ': 32, ArrowUp: 273, ArrowDown: 274, ArrowRight: 275, ArrowLeft: 276, Escape: 27 }[event.key] || 0);
+    if (key === 32) event.preventDefault();
+    if (event.key === 'Escape') {
+      document.exitPointerLock();
+    }
+    if (!key) return;
+    Module.ccall('rbx_key', '', ['number', 'number', 'number', 'number', 'number'],
+      [key, down ? 1 : 0, event.shiftKey ? 1 : 0, event.ctrlKey ? 1 : 0, event.altKey ? 1 : 0]);
+  }
+
+  window.addEventListener('keydown', function (event) {
+    if (event.repeat) return;
+    sendKey(event, true);
+  });
+  window.addEventListener('keyup', function (event) { sendKey(event, false); });
+
+  function cursorFromEvent(event) {
+    var rect = canvas.getBoundingClientRect();
+    return {
+      x: (event.clientX - rect.left) * (canvas.clientWidth / rect.width),
+      y: (event.clientY - rect.top) * (canvas.clientHeight / rect.height)
+    };
+  }
+
+  function requestPlay() {
+    if (!running) return;
+    hintEl.textContent = 'pointer locked';
+    canvas.focus();
+    if (canvas.requestPointerLock) canvas.requestPointerLock();
+  }
+
+  canvas.addEventListener('mousedown', function (event) {
+    if (!running) return;
+    if (!pointerLocked) {
+      requestPlay();
+      return;
+    }
+    Module.ccall('rbx_pointer_button', '', ['number', 'number'], [1, event.button]);
+  });
+  window.addEventListener('mouseup', function (event) {
+    if (!running) return;
+    Module.ccall('rbx_pointer_button', '', ['number', 'number'], [0, event.button]);
+  });
+  window.addEventListener('mousemove', function (event) {
+    if (!running) return;
+    if (pointerLocked) {
+      // under lock the browser reports only movement, so advance our own
+      // cursor and send it: the engine turns movement since the last event
+      // into the look delta
+      lastCursor.x += event.movementX;
+      lastCursor.y += event.movementY;
+      Module.ccall('rbx_pointer_move', '', ['number', 'number'], [lastCursor.x, lastCursor.y]);
+    } else {
+      var point = cursorFromEvent(event);
+      lastCursor = point;
+      Module.ccall('rbx_pointer_move', '', ['number', 'number'], [point.x, point.y]);
+    }
+  });
+  canvas.addEventListener('wheel', function (event) {
+    if (!running) return;
+    event.preventDefault();
+    Module.ccall('rbx_wheel', '', ['number'], [event.deltaY < 0 ? 1 : 0]);
+  }, { passive: false });
+
+  document.addEventListener('pointerlockchange', function () {
+    pointerLocked = document.pointerLockElement === canvas;
+    if (pointerLocked) {
+      overlay.hidden = true;
+      hintEl.textContent = 'esc to release';
+      lastCursor = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 };
+      Module.ccall('rbx_pointer_move', '', ['number', 'number'], [lastCursor.x, lastCursor.y]);
+      Module.ccall('rbx_viewport', '', ['number', 'number'], [canvas.clientWidth, canvas.clientHeight]);
+    } else if (running) {
+      overlay.hidden = false;
+      overlayText.textContent = 'paused. click back in to keep playing.';
+      resumeBtn.hidden = false;
+      hintEl.textContent = 'click to play';
+      lastCursor = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 };
+      Module.ccall('rbx_pointer_move', '', ['number', 'number'], [lastCursor.x, lastCursor.y]);
+    }
+  });
+
+  // right click is the classic mouselook button, and never opens a menu
+  canvas.addEventListener('contextmenu', function (event) { event.preventDefault(); });
+
+  // ---- session ---------------------------------------------------------
+
+  function resize() {
+    if (running) {
+      Module.ccall('rbx_viewport', '', ['number', 'number'], [canvas.clientWidth, canvas.clientHeight]);
+    }
+  }
+  window.addEventListener('resize', resize);
+
+  // a place document can be hundreds of kilobytes, more than the wasm stack
+  // can hold, so hand the engine a heap pointer instead of a ccall string
+  function startSession(xml) {
+    var bytes = new TextEncoder().encode(xml);
+    var ptr = Module._malloc(bytes.length + 1);
+    try {
+      Module.HEAPU8.set(bytes, ptr);
+      Module.HEAPU8[ptr + bytes.length] = 0;
+      return Module.ccall('rbx_play_start', 'string', ['number'], [ptr]);
+    } finally {
+      Module._free(ptr);
+    }
+  }
+
+  function startPlace(xml, label) {
+    busy(true, 'loading ' + label + '…');
+    showToast('');
     setTimeout(function () {
       try {
-        var bytes = new TextEncoder().encode(xml);
-        var ptr = Module._malloc(bytes.length + 1);
-        Module.HEAPU8.set(bytes, ptr);
-        Module.HEAPU8[ptr + bytes.length] = 0;
-        var raw = Module.ccall('rbx_load_place', 'string', ['number', 'number'], [ptr, 1]);
-        Module._free(ptr);
-        var report = JSON.parse(raw);
-        renderLog(report.log || '');
-        if (report.error) {
-          setStatus(report.error, true);
+        var result = JSON.parse(startSession(xml));
+        if (!result.ok) {
+          busy(false);
+          overlayText.textContent = 'that place did not load. check the message and try another file.';
+          engineLog(result, true);
           return;
         }
-        var count = { value: 0 };
-        renderTree(report.tree, 0, count);
-        summaryEl.textContent = report.instanceCount + ' instances';
-        setStatus('loaded.');
-      } catch (e) {
-        setStatus(String(e), true);
-      } finally {
+        running = true;
         busy(false);
+        overlay.hidden = true;
+        resumeBtn.hidden = true;
+        Module.ccall('rbx_input_attach', '', [], []);
+        resize();
+        Module.ccall('rbx_viewport', '', ['number', 'number'], [canvas.clientWidth, canvas.clientHeight]);
+        lastFrame = performance.now();
+        requestAnimationFrame(tick);
+        showToast(label + ' loaded');
+      } catch (error) {
+        busy(false);
+        showToast(String(error), true);
       }
     }, 0);
   }
 
-  openBtn.addEventListener('click', function () {
-    fileInput.click();
+  function tick(now) {
+    if (!running) return;
+    var dt = Math.min(1 / 20, Math.max(1 / 240, (now - lastFrame) / 1000)) || 1 / 60;
+    lastFrame = now;
+
+    var report = Module.ccall('rbx_step', 'string', ['number'], [dt]);
+    if (report && report.length > 2) {
+      try {
+        engineLog(JSON.parse(report), false);
+      } catch (error) { /* a malformed frame report is not worth breaking over */ }
+    }
+
+    try {
+      scene = JSON.parse(Module.ccall('rbx_scene', 'string', [], []));
+      if (scene && scene.parts) partsEl.textContent = scene.parts.length;
+      drawScene();
+    } catch (error) {
+      showToast(String(error), true);
+    }
+
+    frameTimes.push(now);
+    while (frameTimes.length && frameTimes[0] < now - 1000) frameTimes.shift();
+    fpsEl.textContent = frameTimes.length;
+
+    requestAnimationFrame(tick);
+  }
+
+  sampleBtn.addEventListener('click', function () {
+    if (running) return;
+    fetch('sample.xml')
+      .then(function (response) {
+        if (!response.ok) throw new Error('sample place is missing: ' + response.status);
+        return response.text();
+      })
+      .then(function (xml) { startPlace(xml, 'sample place'); })
+      .catch(function (error) {
+        busy(false);
+        showToast(error.message, true);
+      });
   });
 
+  openBtn.addEventListener('click', function () { fileInput.click(); });
   fileInput.addEventListener('change', function () {
     var file = fileInput.files && fileInput.files[0];
     if (!file) return;
     var reader = new FileReader();
-    reader.onload = function () {
-      loadPlace(String(reader.result));
-    };
+    reader.onload = function () { startPlace(String(reader.result), file.name); };
+    reader.onerror = function () { showToast('could not read that file', true); };
     reader.readAsText(file);
     fileInput.value = '';
   });
 
-  var sampleRequested = false;
-  sampleBtn.addEventListener('click', function () {
-    if (sampleRequested) return;
-    sampleRequested = true;
-    busy(true);
-    setStatus('fetching sample place…');
-    fetch('sample.xml')
-      .then(function (response) {
-        if (!response.ok) throw new Error('sample.xml is missing: ' + response.status);
-        return response.text();
-      })
-      .then(function (xml) {
-        loadPlace(xml);
-      })
-      .catch(function (e) {
-        setStatus(e.message, true);
-      })
-      .finally(function () {
-        busy(false);
-        sampleRequested = false;
-      });
+  resumeBtn.addEventListener('click', requestPlay);
+  overlay.addEventListener('click', function (event) {
+    if (event.target === overlay && running) requestPlay();
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    lastFrame = performance.now();
   });
 })();
 </script>
