@@ -1,5 +1,7 @@
 #include "util/FileSystem.h"
 
+#include <G3D/platform.h>
+
 #ifdef _WIN32
 #include <shlobj.h>
 #include <windows.h>
@@ -289,6 +291,11 @@ std::string FileSystem::getCacheDirectory(bool create)
 
 std::string FileSystem::getContentDirectory()
 {
+#ifdef G3D_WASM
+	// the browser build keeps everything in its virtual fs
+	return "/content";
+#endif
+
 	std::string base = getBaseDirectory("XDG_DATA_HOME", "/.local/share");
 	if (base.empty()) {
 		return "";
