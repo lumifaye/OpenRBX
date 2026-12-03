@@ -40,6 +40,8 @@ private:
 	DataModel* dataModel;
 	WrapMode wrapMode;
 	G3D::Vector2 cursor;
+	// where the engine last saw the cursor, which is what look deltas measure from
+	G3D::Vector2 lastSent;
 	G3D::Vector2int16 viewport;
 	SDLMod modifiers;
 	bool keys[SDLK_LAST] = {};
