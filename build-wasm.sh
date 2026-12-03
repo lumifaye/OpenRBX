@@ -86,9 +86,25 @@ if [ "$1" != "-l" ] && [ "$1" != "--link" ]; then
   # define main, which the page already provides through emscripten
   ls Client/App/lua-5.1.1/src/*.c | grep -vE '/(lua|luac)\.c$' > "$LISTS/lua.txt"
 
+  # a stamp that changes whenever the sources or headers do, so the per object
+  # check below is a plain -nt comparison against one file
+  STAMP=$OUT/stamp
+  NEWEST=$(find Client 3rdparty build-wasm.sh -type f \( -name '*.h' -o -name '*.hpp' -o -name '*.cpp' -o \
+    -name '*.c' -o -name '*.sh' \) -newer "$STAMP" -print -quit 2>/dev/null)
+  if [ ! -e "$STAMP" ] || [ -n "$NEWEST" ]; then
+    touch "$STAMP"
+  fi
+
   bf() {
     local src=$1 extra=$2 name dir=$OBJ
     name=$(echo "$src" | sed 's|/|_|g'); name=${name%.*}
+
+    # already built from this source against this stamp: nothing to do
+    if [ -z "$FORCE" ] && [ -f "$dir/$name.o" ] && [ "$dir/$name.o" -nt "$src" ] &&
+       [ "$dir/$name.o" -nt "$STAMP" ]; then
+      return 0
+    fi
+
     if ! emcc -c -DNDEBUG -D_LIB -DG3D_DEBUG_NOGUI -DNO_SSE -UEMMAIN -sUSE_ZLIB=1 \
         -std=c++20 -O1 -w \
         -IClient/Rendering/OgreWasm -IClient/Rendering/OgreWasm/include -IClient/Rendering/OgreWasm/g3d \
@@ -103,15 +119,13 @@ if [ "$1" != "-l" ] && [ "$1" != "--link" ]; then
   export -f bf
   export OBJ
 
-  rm -f "$OBJ"/*.o "$OBJ"/*.log
-
   for list in app renderlib appdraw renderlibnew ogrewasm g3dall net; do
     xargs -a "$LISTS/$list.txt" -d '\n' -P "$JOBS" -I{} bash -c 'bf "$@"' _ {} ""
   done
   xargs -a "$LISTS/lua.txt" -d '\n' -P "$JOBS" -I{} bash -c 'bf "$@"' _ {} "-x c++"
 
   echo "objects: $(ls "$OBJ"/*.o 2>/dev/null | wc -l)"
-  echo "failed:  $(grep -l 'rror' "$OBJ"/*.log 2>/dev/null | wc -l)"
+  echo "failed:  $(ls "$OBJ"/*.log 2>/dev/null | xargs -r grep -l '^.*error:' 2>/dev/null | wc -l)"
 fi
 
 # objects recorded with the source suffix would shadow the fresh ones at link
