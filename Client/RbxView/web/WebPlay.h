@@ -1,6 +1,8 @@
 #ifndef RBXVIEW_WEB_WEBPLAY_H
 #define RBXVIEW_WEB_WEBPLAY_H
 
+#include <G3D/CoordinateFrame.h>
+
 #include <memory>
 #include <string>
 
@@ -45,6 +47,7 @@ private:
 
 	std::shared_ptr<DataModel> dataModel;
 	std::unique_ptr<WebInput> input;
+	G3D::CoordinateFrame spawnFrame;
 };
 
 } // namespace Web
