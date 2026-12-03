@@ -65,6 +65,7 @@ if [ "$1" != "-l" ] && [ "$1" != "--link" ]; then
     Client/Rendering/RenderLibNew/Material.cpp \
     Client/Rendering/RenderLibNew/MaterialFactory.cpp \
     Client/Rendering/RenderLibNew/Mesh.cpp \
+    Client/Rendering/RenderLibNew/PBBMesh.cpp \
     Client/Rendering/RenderLibNew/Part.cpp \
     Client/Rendering/RenderLibNew/QuadVolume.cpp \
     Client/Rendering/RenderLibNew/RenderScene.cpp \
@@ -75,6 +76,7 @@ if [ "$1" != "-l" ] && [ "$1" != "--link" ]; then
     Client/Rendering/RenderLibNew/WedgeMesh.cpp > "$LISTS/renderlibnew.txt"
   ls Client/Rendering/OgreWasm/src/*.cpp > "$LISTS/ogrewasm.txt"
   ls Client/Rendering/OgreWasm/g3d/GLG3D/*.cpp >> "$LISTS/ogrewasm.txt"
+  ls Client/Rendering/OgreWasm/appdraw/*.cpp >> "$LISTS/ogrewasm.txt"
 
   # one appdraw file, visuals themselves are out of scope for now
   printf '%s\n' \
@@ -82,6 +84,10 @@ if [ "$1" != "-l" ] && [ "$1" != "--link" ]; then
     Client/Rendering/AppDraw/DrawAdornWeb.cpp > "$LISTS/appdraw.txt"
 
   ls Client/Rendering/g3d/g3dcpp/*.cpp > "$LISTS/g3dall.txt"
+
+  # GImage decodes png and jpeg, so both codec trees build beside it
+  ls Client/Rendering/g3d/png/*.c > "$LISTS/g3dc.txt"
+  ls Client/Rendering/g3d/IJG/*.c >> "$LISTS/g3dc.txt"
   # the library only: lua.c and luac.c are the standalone interpreters and both
   # define main, which the page already provides through emscripten
   ls Client/App/lua-5.1.1/src/*.c | grep -vE '/(lua|luac)\.c$' > "$LISTS/lua.txt"
@@ -95,34 +101,60 @@ if [ "$1" != "-l" ] && [ "$1" != "--link" ]; then
     touch "$STAMP"
   fi
 
+  # every include root the compile uses, so a header edit is visible to bf
+  INCS="Client/Rendering/OgreWasm Client/Rendering/OgreWasm/include Client/Rendering/OgreWasm/g3d \
+Client/App/include Client/Network/include Client/RbxView/include Client/RbxViewBase \
+Client/Rendering/RenderLib/include Client/Rendering/AppDraw/include Client/RbxGraphics/include \
+Client/Rendering/RenderLibNew Client/Rendering/RenderLibNew/include \
+Client/Network/raknet30/Source Client/Rendering/g3d/include Client/App/lua-5.1.1/src 3rdparty/stb"
+
   bf() {
     local src=$1 extra=$2 name dir=$OBJ
     name=$(echo "$src" | sed 's|/|_|g'); name=${name%.*}
 
-    # already built from this source against this stamp: nothing to do
+    # already built from this source against every header it reads: nothing to
+    # do. mtime against the stamp alone is not enough, because a header edit
+    # would leave objects built earlier in the same run stale
     if [ -z "$FORCE" ] && [ -f "$dir/$name.o" ] && [ "$dir/$name.o" -nt "$src" ] &&
-       [ "$dir/$name.o" -nt "$STAMP" ]; then
+       [ "$dir/$name.o" -nt "$STAMP" ] && [ -f "$dir/$name.hdr" ] &&
+       [ -z "$(find $INCS -name '*.h' -newer "$dir/$name.hdr" -print -quit 2>/dev/null)" ]; then
       return 0
     fi
 
-    if ! emcc -c -DNDEBUG -D_LIB -DG3D_DEBUG_NOGUI -DNO_SSE -UEMMAIN -sUSE_ZLIB=1 \
-        -std=c++20 -O1 -w \
+    local std=-std=c++20
+    case "$src" in
+      *.c)
+        case "$src" in
+          */lua-5.1.1/*) std="-x c++ -std=c++20" ;;
+          *) std= ;;
+        esac
+        ;;
+    esac
+
+    if emcc -c -DNDEBUG -D_LIB -DG3D_DEBUG_NOGUI -DNO_SSE -UEMMAIN -sUSE_ZLIB=1 \
+        -fexceptions $std -O1 -w \
         -IClient/Rendering/OgreWasm -IClient/Rendering/OgreWasm/include -IClient/Rendering/OgreWasm/g3d \
         -IClient/App/include -IClient/Network/include -IClient/RbxView/include -IClient/RbxViewBase \
         -IClient/Rendering/RenderLib/include -IClient/Rendering/AppDraw/include -IClient/RbxGraphics/include \
         -IClient/Rendering/RenderLibNew -IClient/Rendering/RenderLibNew/include \
         -IClient/Network/raknet30/Source -IClient/Rendering/g3d/include -IClient/App/lua-5.1.1/src -I3rdparty/stb \
-        $extra "$src" -o "$dir/$name.o" > "$dir/$name.log" 2>&1; then
+        $extra "$src" -o "$dir/$name.o.tmp" > "$dir/$name.log" 2>&1; then
+      mv "$dir/$name.o.tmp" "$dir/$name.o"
+      touch "$dir/$name.hdr"
+    else
+      rm -f "$dir/$name.o.tmp" "$dir/$name.o"
       echo "FAIL $src"
     fi
   }
   export -f bf
   export OBJ
+  export INCS
 
   for list in app renderlib appdraw renderlibnew ogrewasm g3dall net; do
     xargs -a "$LISTS/$list.txt" -d '\n' -P "$JOBS" -I{} bash -c 'bf "$@"' _ {} ""
   done
-  xargs -a "$LISTS/lua.txt" -d '\n' -P "$JOBS" -I{} bash -c 'bf "$@"' _ {} "-x c++"
+  xargs -a "$LISTS/lua.txt" -d '\n' -P "$JOBS" -I{} bash -c 'bf "$@"' _ {} ""
+  xargs -a "$LISTS/g3dc.txt" -d '\n' -P "$JOBS" -I{} bash -c 'bf "$@"' _ {} ""
 
   echo "objects: $(ls "$OBJ"/*.o 2>/dev/null | wc -l)"
   echo "failed:  $(ls "$OBJ"/*.log 2>/dev/null | xargs -r grep -l '^.*error:' 2>/dev/null | wc -l)"
@@ -132,9 +164,9 @@ fi
 rm -f "$OBJ"/*.c.o "$OBJ"/*.cpp.o
 
 rm -f "$OBJ"/Client_RbxView_web_*.o
-for web in WebInput WebPlay WebScene WebMain; do
+for web in WebInput WebPlay WebScene WebRender WebMain; do
   emcc -c -DNDEBUG -D_LIB -DG3D_DEBUG_NOGUI -DNO_SSE -UEMMAIN -sUSE_ZLIB=1 \
-    -std=c++20 -O1 -w \
+    -fexceptions -std=c++20 -O1 -w \
     -IClient/Rendering/OgreWasm -IClient/Rendering/OgreWasm/include -IClient/Rendering/OgreWasm/g3d \
     -IClient/App/include -IClient/Network/include -IClient/RbxView/include -IClient/RbxViewBase \
     -IClient/Rendering/RenderLib/include -IClient/Rendering/AppDraw/include -IClient/RbxGraphics/include \
@@ -145,7 +177,7 @@ done
 
 em++ "$OBJ"/*.o -o "$SITE/openrbx.js" \
   -sASYNCIFY=1 -sALLOW_MEMORY_GROWTH=1 -sUSE_ZLIB=1 -sDISABLE_EXCEPTION_CATCHING=0 \
-  -sEXPORTED_FUNCTIONS='["_rbx_load_place","_malloc","_free"]' \
+  -sEXPORTED_FUNCTIONS='["_rbx_load_place","_rbx_play_start","_rbx_play_step","_rbx_play_resize","_rbx_play_stop","_malloc","_free"]' \
   -sEXPORTED_RUNTIME_METHODS='["ccall","stringToUTF8"]' \
   -w || exit 1
 
