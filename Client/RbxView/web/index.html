@@ -115,6 +115,11 @@
 </style>
 </head>
 <body>
+<style>
+  .stage { margin: 0 0 18px; padding: 0; background: #1d1f23; border-radius: 10px; overflow: hidden; }
+  .stage canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; touch-action: none; }
+</style>
+
 <main>
   <header>
     <div>
@@ -127,6 +132,10 @@
       <button id="sample" type="button">load sample</button>
     </div>
   </header>
+
+  <section class="stage">
+    <canvas id="stage" width="960" height="540"></canvas>
+  </section>
 
   <div class="grid">
     <section>
@@ -202,6 +211,75 @@
     });
   }
 
+  var stage = document.getElementById('stage');
+  var playing = false;
+  var lastFrame = 0;
+
+  // the engine owns the canvas' webgl2 context from rbx_play_start onward, so
+  // the page never touches it directly; all it does is hand over a place and a
+  // frame clock
+  function stageSize() {
+    return { width: stage.width, height: stage.height };
+  }
+
+  function fitStage() {
+    var rect = stage.getBoundingClientRect();
+    var width = Math.max(1, Math.round(rect.width));
+    var height = Math.max(1, Math.round(rect.width * 9 / 16));
+    if (stage.width !== width || stage.height !== height) {
+      stage.width = width;
+      stage.height = height;
+      Module.ccall('rbx_play_resize', null, ['number', 'number'], [width, height]);
+    }
+  }
+
+  function frame(now) {
+    if (!playing) return;
+    var dt = lastFrame ? Math.min(0.05, (now - lastFrame) / 1000) : 1 / 60;
+    lastFrame = now;
+    try {
+      Module.ccall('rbx_play_step', null, ['number'], [dt]);
+    } catch (e) {
+      playing = false;
+      setStatus(String(e), true);
+      return;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function startPlay(xml) {
+    if (playing) {
+      Module.ccall('rbx_play_stop', null, [], []);
+      playing = false;
+    }
+
+    fitStage();
+    var size = stageSize();
+    var bytes = new TextEncoder().encode(xml);
+    var ptr = Module._malloc(bytes.length + 1);
+    Module.HEAPU8.set(bytes, ptr);
+    Module.HEAPU8[ptr + bytes.length] = 0;
+    var raw = Module.ccall('rbx_play_start', 'string', ['number', 'number', 'number'], [ptr, size.width, size.height]);
+    Module._free(ptr);
+
+    var report = JSON.parse(raw);
+    renderLog(report.log || '');
+    if (report.error) {
+      setStatus(report.error, true);
+      return false;
+    }
+
+    var count = { value: 0 };
+    renderTree(report.tree, 0, count);
+    summaryEl.textContent = report.instanceCount + ' instances';
+
+    playing = true;
+    lastFrame = 0;
+    requestAnimationFrame(frame);
+    setStatus('playing.');
+    return true;
+  }
+
   function loadPlace(xml) {
     busy(true);
     setStatus('loading…');
@@ -210,22 +288,7 @@
     summaryEl.textContent = '';
     setTimeout(function () {
       try {
-        var bytes = new TextEncoder().encode(xml);
-        var ptr = Module._malloc(bytes.length + 1);
-        Module.HEAPU8.set(bytes, ptr);
-        Module.HEAPU8[ptr + bytes.length] = 0;
-        var raw = Module.ccall('rbx_load_place', 'string', ['number', 'number'], [ptr, 1]);
-        Module._free(ptr);
-        var report = JSON.parse(raw);
-        renderLog(report.log || '');
-        if (report.error) {
-          setStatus(report.error, true);
-          return;
-        }
-        var count = { value: 0 };
-        renderTree(report.tree, 0, count);
-        summaryEl.textContent = report.instanceCount + ' instances';
-        setStatus('loaded.');
+        startPlay(xml);
       } catch (e) {
         setStatus(String(e), true);
       } finally {
@@ -233,6 +296,10 @@
       }
     }, 0);
   }
+
+  window.addEventListener('resize', function () {
+    if (playing) fitStage();
+  });
 
   openBtn.addEventListener('click', function () {
     fileInput.click();

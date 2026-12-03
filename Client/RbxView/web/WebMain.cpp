@@ -8,6 +8,9 @@
 #include "v8datamodel/Workspace.h"
 #include "v8datamodel/factoryregistration.h"
 #include "v8xml/SerializerV2.h"
+#include "WebInput.h"
+#include "WebPlay.h"
+#include "WebRender.h"
 
 #include <cstdio>
 #include <emscripten/emscripten.h>
@@ -20,6 +23,17 @@
 namespace {
 
 std::string logLines;
+
+// the live session the page drives: WebPlay steps the datamodel, WebRender
+// draws it. both are created by rbx_play_start and torn down by rbx_play_stop.
+struct Session
+{
+	std::shared_ptr<RBX::DataModel> dataModel;
+	std::unique_ptr<RBX::Web::WebPlay> play;
+	std::unique_ptr<RBX::Web::WebRender> render;
+};
+
+Session session;
 
 std::string escapeJson(const std::string& text)
 {
@@ -120,6 +134,98 @@ private:
 
 extern "C"
 {
+
+	// starts a live session on the page canvas: load the place, bring the
+	// renderer up on the webgl2 context, and start the character. returns
+	// {"ok": true, "instances": n} or {"error": "..."}.
+	EMSCRIPTEN_KEEPALIVE const char* rbx_play_start(const char* xml, int width, int height)
+	{
+		static std::string report;
+		report.clear();
+
+		PageLog pageLog;
+
+
+		try {
+			RBX::Profiling::init(true);
+
+			std::error_code fsError;
+			std::filesystem::create_directories("/content", fsError);
+			RBX::ContentProvider::singleton().setAssetFolder("/content");
+
+			static RBX::FactoryRegistrator registerFactoryObjects;
+
+			session.play.reset(new RBX::Web::WebPlay());
+			std::string error;
+			if (!session.play->load(xml ? xml : "", error)) {
+				report = "{\"error\":\"" + escapeJson(error) + "\"}";
+				session.play.reset();
+				return report.c_str();
+			}
+
+			session.play->createInput();
+			session.play->step(1.0f / 60.0f);
+
+			session.render.reset(new RBX::Web::WebRender());
+			if (!session.render->attach(session.play->getDataModel(), width, height, error)) {
+				report = "{\"error\":\"" + escapeJson(error) + "\"}";
+				session.render.reset();
+				return report.c_str();
+			}
+
+
+			// draw one frame straight away so the page has something up before
+			// the first animation frame arrives
+			session.render->render();
+
+			int count = 0;
+			std::string tree;
+			writeTree(tree, session.play->getDataModel().get(), count);
+
+			report = "{\"ok\":true,\"instanceCount\":" + std::to_string(count) + ",\"log\":\"";
+			report += escapeJson(logLines);
+			report += "\",\"tree\":";
+			report += tree;
+			report += "}";
+		}
+		catch (const std::exception& e) {
+			report = "{\"error\":\"" + escapeJson(e.what()) + "\"}";
+			session.render.reset();
+			session.play.reset();
+		}
+
+		return report.c_str();
+	}
+
+	// one frame: step the datamodel by dt seconds and draw it
+	EMSCRIPTEN_KEEPALIVE void rbx_play_step(float dt)
+	{
+		if (session.play) {
+			session.play->step(dt);
+		}
+		if (session.render) {
+			session.render->render();
+		}
+	}
+
+	EMSCRIPTEN_KEEPALIVE void rbx_play_resize(int width, int height)
+	{
+		if (session.render) {
+			session.render->resize(width, height);
+		}
+		if (session.play) {
+			if (RBX::Web::WebInput* input = session.play->getInput()) {
+				input->setViewportSize(width, height);
+			}
+		}
+	}
+
+	EMSCRIPTEN_KEEPALIVE void rbx_play_stop()
+	{
+		session.render.reset();
+		session.play.reset();
+		session.dataModel.reset();
+	}
 
 	// loads one place document and returns {"log": "...", "tree": {...}} or
 	// {"error": "..."}. the page feeds the whole xml in and reads json back.
