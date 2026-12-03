@@ -5,6 +5,7 @@
 // keeps its own ogre-flavoured names, and this tree supplies the types and
 // calls it makes, drawn through webgl2 instead of a desktop driver.
 
+#include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
