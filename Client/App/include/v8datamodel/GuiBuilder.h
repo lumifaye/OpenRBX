@@ -11,6 +11,7 @@ namespace RBX {
 class Adorn;
 class ChatOption;
 class DataModel;
+class ImageButton;
 class GuiRoot;
 class TopMenuBar;
 class UnifiedWidget;
@@ -33,6 +34,7 @@ private:
 	std::shared_ptr<TopMenuBar> buildStatsHud1();
 	std::shared_ptr<TopMenuBar> buildStatsHud2();
 	void buildRightPaletteItems(Adorn* adorn, std::shared_ptr<TopMenuBar> palette);
+	std::shared_ptr<ImageButton> buildImageButton(Adorn* adorn, const std::string& verbName, const std::string& name);
 	TopMenuBar* buildColorPanel(Adorn* adorn, GuiRoot* guiRoot);
 
 	DataModel* dataModel;
