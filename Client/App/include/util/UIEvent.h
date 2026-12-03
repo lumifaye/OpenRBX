@@ -4,12 +4,29 @@
 #include "util/KeyCode.h"
 
 #include <G3D/Vector2int16.h>
+#include <cstring>
+#if defined(__cpp_lib_bit_cast)
 #include <bit>
+#endif
 #include <type_traits>
 
 namespace RBX {
 
 class UserInputBase;
+
+/** libc++ in the emscripten 1.39.20 sdk predates <bit>, so keep the cast local */
+template <class To, class From>
+inline To rbxBitCast(const From& source)
+{
+	static_assert(sizeof(To) == sizeof(From), "bit cast needs equal sizes");
+#if defined(__cpp_lib_bit_cast)
+	return std::bit_cast<To>(source);
+#else
+	To target;
+	std::memcpy(&target, &source, sizeof(To));
+	return target;
+#endif
+}
 
 class UIEvent
 {
@@ -38,8 +55,8 @@ public:
 
 	UIEvent(UserInputBase* userInput, EventType eventType, SDLKey key, SDLMod mod)
 		: eventType(eventType), userInput(userInput),
-		  mousePosition(std::bit_cast<G3D::Vector2int16>(static_cast<std::underlying_type_t<SDLKey>>(key))),
-		  mouseDelta(std::bit_cast<G3D::Vector2int16>(static_cast<std::underlying_type_t<SDLMod>>(mod))),
+		  mousePosition(rbxBitCast<G3D::Vector2int16>(static_cast<std::underlying_type_t<SDLKey>>(key))),
+		  mouseDelta(rbxBitCast<G3D::Vector2int16>(static_cast<std::underlying_type_t<SDLMod>>(mod))),
 		  windowSize(0, 0)
 	{
 	}
@@ -56,8 +73,8 @@ public:
 			   eventType == MOUSE_DELTA || eventType == MOUSE_IDLE;
 	}
 
-	SDLKey key() const { return static_cast<SDLKey>(std::bit_cast<std::underlying_type_t<SDLKey>>(mousePosition)); }
-	SDLMod mod() const { return static_cast<SDLMod>(std::bit_cast<std::underlying_type_t<SDLMod>>(mouseDelta)); }
+	SDLKey key() const { return static_cast<SDLKey>(rbxBitCast<std::underlying_type_t<SDLKey>>(mousePosition)); }
+	SDLMod mod() const { return static_cast<SDLMod>(rbxBitCast<std::underlying_type_t<SDLMod>>(mouseDelta)); }
 
 	bool isKeyPressedEvent(SDLKey key) const { return eventType == KEY_DOWN && this->key() == key; }
 	bool isKeyUpEvent(SDLKey key) const;
