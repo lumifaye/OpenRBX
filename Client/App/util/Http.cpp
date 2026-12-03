@@ -1,5 +1,136 @@
 #include "util/Http.h"
 
+#include <G3D/platform.h>
+
+#ifdef G3D_WASM
+
+// the web client has no curl; requests are refused until an emscripten fetch
+// backend is written, and the trust rules are reimplemented without curl_url
+#include <algorithm>
+#include <cctype>
+#include <stdexcept>
+#include <string>
+
+namespace RBX {
+
+namespace {
+
+struct UrlParts
+{
+	std::string scheme;
+	std::string host;
+};
+
+UrlParts crackUrl(const char* url)
+{
+	UrlParts parts;
+	std::string s(url);
+
+	const std::string::size_type colon = s.find(':');
+	if (colon == std::string::npos) {
+		return parts;
+	}
+	parts.scheme = s.substr(0, colon);
+	std::transform(parts.scheme.begin(), parts.scheme.end(), parts.scheme.begin(), [](unsigned char c) {
+		return (char) std::tolower(c);
+	});
+
+	if (s.compare(colon + 1, 2, "//") != 0) {
+		return parts;
+	}
+
+	const std::string::size_type hostStart = colon + 3;
+	std::string::size_type hostEnd = s.find_first_of("/?#", hostStart);
+	if (hostEnd == std::string::npos) {
+		hostEnd = s.size();
+	}
+	parts.host = s.substr(hostStart, hostEnd - hostStart);
+
+	const std::string::size_type at = parts.host.rfind('@');
+	if (at != std::string::npos) {
+		parts.host = parts.host.substr(at + 1);
+	}
+
+	return parts;
+}
+
+bool isWebScheme(const std::string& scheme)
+{
+	return scheme == "ftp" || scheme == "http" || scheme == "https";
+}
+
+bool endsWith(const std::string& value, const char* suffix)
+{
+	const std::string tail(suffix);
+	return value.size() >= tail.size() && value.compare(value.size() - tail.size(), tail.size(), tail) == 0;
+}
+
+} // namespace
+
+bool Http::isScript(const char* url)
+{
+	if (isWebScheme(crackUrl(url).scheme)) {
+		return false;
+	}
+
+	std::string sUrl(url);
+	return sUrl.starts_with("javascript:") || sUrl.starts_with("jscript:");
+}
+
+bool Http::isRobloxSite(const char* url)
+{
+	UrlParts parts = crackUrl(url);
+
+	if (isWebScheme(parts.scheme)) {
+		std::transform(parts.host.begin(), parts.host.end(), parts.host.begin(), [](unsigned char c) {
+			return (char) std::tolower(c);
+		});
+		return endsWith(parts.host, "roblox.com");
+	}
+
+	return false;
+}
+
+bool Http::trustCheck(const char* url)
+{
+	if (std::string("about:blank") == url) {
+		return true;
+	}
+
+	if (isRobloxSite(url) || isScript(url)) {
+		return true;
+	}
+
+	UrlParts parts = crackUrl(url);
+	if (isWebScheme(parts.scheme)) {
+		std::transform(parts.host.begin(), parts.host.end(), parts.host.begin(), [](unsigned char c) {
+			return (char) std::tolower(c);
+		});
+		if (endsWith(parts.host, "googlesyndication.com")) {
+			return true;
+		}
+	}
+	else if (std::string(url).starts_with("res:")) {
+		return true;
+	}
+
+	return false;
+}
+
+void Http::post(std::istream& input, bool compress, std::string& response)
+{
+	throw std::runtime_error("http requests are not supported on the web build yet: " + url);
+}
+
+void Http::get(std::string& response)
+{
+	throw std::runtime_error("http requests are not supported on the web build yet: " + url);
+}
+
+} // namespace RBX
+
+#else
+
 #include "util/ContentProvider.h"
 #include "util/Utilities.h"
 #include "util/standardout.h"
@@ -752,3 +883,5 @@ void Http::get(std::string& response)
 }
 
 } // namespace RBX
+
+#endif // G3D_WASM
