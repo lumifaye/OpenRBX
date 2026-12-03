@@ -60,8 +60,16 @@ public:
 	RenderWindow* getAutoCreatedWindow(void) { return mAutoWindow; }
 	RenderWindow* getRenderWindow(void) { return mAutoWindow; }
 
-	void addFrameListener(FrameListener* listener) { (void) listener; }
-	void removeFrameListener(FrameListener* listener) { (void) listener; }
+	void addFrameListener(FrameListener* listener) { mFrameListeners.push_back(listener); }
+	void removeFrameListener(FrameListener* listener)
+	{
+		for (size_t i = 0; i < mFrameListeners.size(); i++) {
+			if (mFrameListeners[i] == listener) {
+				mFrameListeners.erase(mFrameListeners.begin() + i);
+				return;
+			}
+		}
+	}
 
 	bool renderOneFrame(void);
 	bool _fireFrameStarted(void); // NOLINT(readability-identifier-naming)
@@ -93,6 +101,7 @@ private:
 	std::vector<SceneManager*> mSceneManagers;
 	std::vector<SceneManager*> mSceneManagersToDelete;
 	std::vector<MovableObjectFactory*> mMovableObjectFactories;
+	std::vector<FrameListener*> mFrameListeners;
 	SceneManager* mCurrentSceneManager = nullptr;
 	SceneManager* mNextSceneManager = nullptr;
 	RenderWindow* mAutoWindow = nullptr;
