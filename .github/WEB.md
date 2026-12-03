@@ -2,17 +2,23 @@
 
 ## What runs
 
-`.github/workflows/web.yml` builds the wasm web client on every push to `main`
-and every pull request, then uploads the served site as an artifact.
+`.github/workflows/web.yml` is the only workflow. It builds the wasm web client
+on every push to `main`, every pull request, and on demand.
 
-The job:
+The `web` job:
 
 1. restores `emsdk` 1.39.20 from the action cache (or installs it with
    `emsdk install/activate`)
-2. runs `bash build-wasm.sh` with `OUT=$GITHUB_WORKSPACE/build/wasm`
-3. checks that `openrbx.js`, `openrbx.wasm`, `index.html` and `sample.xml`
+2. restores `build/wasm/obj` and `build/wasm/stamp` from the object cache
+3. runs `bash build-wasm.sh` with `OUT=$GITHUB_WORKSPACE/build/wasm`
+4. checks that `openrbx.js`, `openrbx.wasm`, `index.html` and `sample.xml`
    all exist and are non-empty
-4. uploads `build/wasm/site` as the `openrbx-web` artifact
+5. uploads `build/wasm/site` as the `openrbx-web` artifact
+
+On `main` only, the site is also published to GitHub Pages by the `deploy`
+job (`actions/deploy-pages`). A pull request builds and checks the site but
+never deploys. The published URL is `https://lumifaye.github.io/OpenRBX/`; feel
+free to replace it if the repository moves.
 
 ## Toolchain
 
@@ -24,6 +30,12 @@ sets `EMSDK` itself, which is why the workflow sources it before building.
 memory (about 400 MB per clang job). This sandbox has 2 cores / ~2 GB, which
 resolves to `-P 2`; a standard `ubuntu-24.04` runner (4 cores / 16 GB)
 resolves to `-P 4`.
+
+`build-wasm.sh` also keeps objects between runs: anything newer than its source
+and newer than `$OUT/stamp` is skipped. The stamp is touched whenever a source,
+header or the script itself changes, so a cached object directory carries most
+of a rebuild. Pass `FORCE=1` to recompile everything regardless. A
+no-change run is just the link step (about 20 s here).
 
 ## Local equivalence
 
