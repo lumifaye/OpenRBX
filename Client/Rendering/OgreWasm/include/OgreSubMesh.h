@@ -3,6 +3,7 @@
 
 #include "OgrePrerequisites.h"
 #include "OgreString.h"
+#include "OgreRenderOperation.h"
 #include "OgreVertexIndexData.h"
 
 namespace Ogre {
