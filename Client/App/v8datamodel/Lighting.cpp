@@ -35,7 +35,6 @@ static RBX::Reflection::PropDescriptor<RBX::Lighting, std::string> prop_Time(
 	"TimeOfDay", "Data", &RBX::Lighting::getTimeStr, &RBX::Lighting::setTimeStr
 );
 
-#ifndef G3D_WASM
 static RBX::Reflection::PropDescriptor<RBX::Lighting, float> prop_GeographicLatitude(
 	"GeographicLatitude", "Data", &RBX::Lighting::getGeographicLatitude, &RBX::Lighting::setGeographicLatitude
 );
@@ -43,7 +42,6 @@ static RBX::Reflection::PropDescriptor<RBX::Lighting, float> prop_GeographicLati
 static RBX::Reflection::BoundFuncDesc<RBX::Lighting, float(), 0> prop_GetMoonPhase(
 	&RBX::Lighting::getMoonPhase, "GetMoonPhase", RBX::Reflection::FunctionDescriptor::AnyCaller
 );
-#endif
 
 static RBX::Reflection::BoundFuncDesc<RBX::Lighting, G3D::Vector3(), 0> prop_GetMoonPosition(
 	&RBX::Lighting::getMoonPosition, "GetMoonDirection", RBX::Reflection::FunctionDescriptor::AnyCaller
@@ -77,20 +75,12 @@ void Lighting::fireLightingChanged(bool skyChanged)
 
 G3D::Vector3 Lighting::getMoonPosition()
 {
-#ifdef G3D_WASM
-	return G3D::Vector3::zero();
-#else
 	return skyParameters.physicallyCorrect ? skyParameters.trueMoonPosition : skyParameters.moonPosition;
-#endif
 }
 
 G3D::Vector3 Lighting::getSunPosition()
 {
-#ifdef G3D_WASM
-	return G3D::Vector3::zero();
-#else
 	return skyParameters.physicallyCorrect ? skyParameters.trueSunPosition : skyParameters.sunPosition;
-#endif
 }
 
 bool Lighting::askAddChild(const Instance* instance) const
@@ -129,10 +119,8 @@ Lighting::Lighting()
 	: ambientTop(209 / 255.0f, 208 / 255.0f, 217 / 255.0f), ambientBottom(122 / 255.0f, 134 / 255.0f, 120 / 255.0f),
 	  hasSky(true), clearColor(G3D::Color3::white()), timeOfDay(std::chrono::hours(14))
 {
-#ifndef G3D_WASM
 	skyParameters.lightColor = G3D::Color3(152 / 255.0f, 137 / 255.0f, 102 / 255.0f);
 	skyParameters.setTime(static_cast<int>(timeOfDay.count()));
-#endif
 	setName("Lighting");
 }
 
@@ -147,13 +135,11 @@ void Lighting::setClearColor(G3D::Color4 value)
 
 void Lighting::setLightColor(G3D::Color3 value)
 {
-#ifndef G3D_WASM
 	if (value != skyParameters.lightColor) {
 		skyParameters.lightColor = value;
 		raisePropertyChanged(desc_LightColor);
 		fireLightingChanged(false);
 	}
-#endif
 }
 
 void Lighting::setAmbientBottom(G3D::Color3 value)
@@ -197,9 +183,7 @@ void Lighting::setTime(std::chrono::seconds value)
 	if (timeOfDay.count() != seconds) {
 		timeOfDay = std::chrono::seconds(seconds);
 
-#ifndef G3D_WASM
 		skyParameters.setTime(seconds);
-#endif
 		raisePropertyChanged(prop_Time);
 		fireLightingChanged(false);
 	}
@@ -216,13 +200,11 @@ void Lighting::setAmbientTop(G3D::Color3 value)
 
 void Lighting::setGeographicLatitude(float value)
 {
-#ifndef G3D_WASM
 	if (value != skyParameters.geoLatitude) {
 		skyParameters.geoLatitude = value;
 		raisePropertyChanged(prop_GeographicLatitude);
 		fireLightingChanged(false);
 	}
-#endif
 }
 
 void Lighting::setMinutesAfterMidnight(double value)
