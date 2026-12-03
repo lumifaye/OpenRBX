@@ -85,7 +85,10 @@ em++ "$OBJ"/*.o -o "$SITE/openrbx.js" \
   -sEXPORTED_RUNTIME_METHODS=ccall,stringToUTF8,HEAPU8 \
   -Wl,--allow-multiple-definition -w || exit 1
 
-cp Client/RbxView/web/index.html "$SITE/index.html"
+# stamp the page with a fingerprint of the engine files so browsers cannot
+# keep serving an old openrbx.js against a new page
+STAMP=$(cat "$SITE/openrbx.js" "$SITE/openrbx.wasm" | md5sum | cut -c1-12)
+sed "s/__BUILD__/$STAMP/g" Client/RbxView/web/index.html > "$SITE/index.html"
 cp Client/RbxView/web/sample.xml "$SITE/sample.xml"
 
 echo "site: $SITE"
