@@ -740,7 +740,9 @@
     event.stopPropagation();
     if (stickPointer !== null) return;
     stickPointer = event.pointerId;
-    stick.setPointerCapture(event.pointerId);
+    if (stick.setPointerCapture && event.pointerId !== undefined) {
+      try { stick.setPointerCapture(event.pointerId); } catch (error) { /* capture is best effort */ }
+    }
     updateStick(event);
   });
   stick.addEventListener('pointermove', function (event) {
@@ -789,7 +791,10 @@
 
   jumpButton.addEventListener('pointerdown', function (event) {
     event.preventDefault();
-    jumpButton.setPointerCapture(event.pointerId);
+    // keep hold of the touch even if the thumb slides off the button
+    if (jumpButton.setPointerCapture && event.pointerId !== undefined) {
+      try { jumpButton.setPointerCapture(event.pointerId); } catch (error) { /* capture is best effort */ }
+    }
     press(32, true);
   });
   jumpButton.addEventListener('pointerup', function () { press(32, false); });
