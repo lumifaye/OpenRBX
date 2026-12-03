@@ -5,6 +5,7 @@
 #include "OgreColourValue.h"
 #include "OgrePrerequisites.h"
 #include "OgreResource.h"
+#include "OgreSharedPtr.h"
 #include "OgreTechnique.h"
 
 namespace Ogre {
