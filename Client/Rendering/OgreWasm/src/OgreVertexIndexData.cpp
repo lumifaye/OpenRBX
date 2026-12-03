@@ -68,3 +68,32 @@ size_t VertexDeclaration::getVertexSize(unsigned short source) const
 }
 
 } // namespace Ogre
+
+namespace Ogre {
+
+size_t VertexElement::getTypeSize(VertexElementType type)
+{
+	switch (type) {
+		case VET_COLOUR:
+		case VET_COLOUR_ARGB:
+		case VET_COLOUR_ABGR:
+		case VET_UBYTE4:
+		case VET_FLOAT1:
+		case VET_SHORT1:
+		case VET_SHORT2:
+			return type == VET_COLOUR || type == VET_COLOUR_ARGB || type == VET_COLOUR_ABGR || type == VET_UBYTE4
+					   ? 4
+					   : (type == VET_SHORT2 ? 4 : (type == VET_SHORT1 ? 2 : 4));
+		case VET_FLOAT2:
+		case VET_SHORT3:
+			return type == VET_FLOAT2 ? 8 : 8;
+		case VET_FLOAT3:
+		case VET_SHORT4:
+			return 12;
+		case VET_FLOAT4:
+			return 16;
+	}
+	return 0;
+}
+
+} // namespace Ogre
