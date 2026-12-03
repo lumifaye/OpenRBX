@@ -84,6 +84,13 @@ enum EnvMapType
 class TextureUnitState
 {
 public:
+	struct UVWAddressingMode
+	{
+		TextureAddressingMode u = TAM_WRAP;
+		TextureAddressingMode v = TAM_WRAP;
+		TextureAddressingMode w = TAM_WRAP;
+	};
+
 	TextureUnitState() = default;
 	explicit TextureUnitState(const String& textureName) : mTextureName(textureName) {}
 
