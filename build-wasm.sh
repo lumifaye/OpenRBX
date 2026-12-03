@@ -67,7 +67,8 @@ if [ "$1" != "-l" ] && [ "$1" != "--link" ]; then
   echo "failed:  $(grep -l 'rror' "$OBJ"/*.log 2>/dev/null | wc -l)"
 fi
 
-rm -f "$OBJ/Client_RbxView_web_WebMain.o"
+# objects recorded with the source suffix would shadow the fresh ones at link
+rm -f "$OBJ"/*.c.o "$OBJ"/*.cpp.o "$OBJ/Client_RbxView_web_WebMain.o"
 emcc -c -DNDEBUG -D_LIB -DG3D_DEBUG_NOGUI -DNO_SSE -UEMMAIN -sUSE_ZLIB=1 \
   -std=c++23 -O1 -w \
   -IClient/App/include -IClient/Network/include -IClient/RbxView/include -IClient/RbxViewBase \
