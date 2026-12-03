@@ -5,6 +5,10 @@
 
 namespace Ogre {
 
+typedef uint32 RGBA;
+typedef uint32 ARGB;
+typedef uint32 ABGR;
+
 class ColourValue
 {
 public:
@@ -53,6 +57,15 @@ public:
 	friend ColourValue operator*(Real fScalar, const ColourValue& rhs) { return rhs * fScalar; }
 
 	/** packs to the 0x00bbggrr word the client's vertex buffers hold */
+	uint32 getAsRGBA(void) const
+	{
+		uint8 r8 = (uint8) (r * 255.0f);
+		uint8 g8 = (uint8) (g * 255.0f);
+		uint8 b8 = (uint8) (b * 255.0f);
+		uint8 a8 = (uint8) (a * 255.0f);
+		return ((uint32) r8 << 24) | ((uint32) g8 << 16) | ((uint32) b8 << 8) | (uint32) a8;
+	}
+
 	uint32 getAsARGB(void) const
 	{
 		uint32 value = 0;
