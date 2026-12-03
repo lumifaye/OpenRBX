@@ -47,6 +47,14 @@ protected:
 	virtual std::string getTitle() { return getName(); }
 
 public:
+	// read-only views for platforms that draw the hud themselves, so asking
+	// where an item is can never change it. these are deliberately not
+	// virtual: adding a vtable slot would change the layout of every gui
+	// class in the game
+	bool visibleToUser() const { return isVisible(); }
+	G3D::Vector2 userPosition() const { return getPosition(); }
+	std::string userTitle() const { return getName(); }
+
 	virtual G3D::Vector2 getSize() const { return guiSize; }
 
 	virtual void render2d(Adorn* adorn) {}
