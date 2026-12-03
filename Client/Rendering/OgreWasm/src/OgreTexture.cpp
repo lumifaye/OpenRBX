@@ -2,6 +2,8 @@
 
 #include <GLG3D/Texture.h>
 
+#include "OgreTextureManager.h"
+
 namespace Ogre {
 
 static std::map<String, Texture*>* sTextureCache = nullptr;
@@ -12,6 +14,11 @@ Texture::~Texture()
 		// G3D owns the webgl object, it goes away with the texture reference
 		mHandle = 0;
 	}
+}
+
+void Texture::loadImage(const Image& image)
+{
+	TextureManager::getSingleton()._loadImage(this, image);
 }
 
 const String& Texture::resolvePath(const String& name)
