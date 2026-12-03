@@ -73,6 +73,14 @@ public:
 		return visibleGeometry.normalArray[index];
 	}
 
+	const G3D::Vector2& getTexCoord(int index)
+	{
+		if (index < 0 || index >= texCoordArray.size()) {
+			throw std::runtime_error("RBX Mesh::getTexCoord() index out of range");
+		}
+		return texCoordArray[index];
+	}
+
 	static void setShadowVertex(const G3D::Vector3&);
 
 protected:

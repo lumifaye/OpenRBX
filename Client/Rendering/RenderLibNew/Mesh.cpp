@@ -127,13 +127,99 @@ void Mesh::makeShadowSubMesh(Ogre::VisualEngine* engine)
 	}
 }
 
+// the world bounds of every chunk in the array, in world space
+static void computeAABounds(
+	const std::vector<G3D::ReferenceCountedPointer<Chunk>>& chunkArray, G3D::Vector3& lo, G3D::Vector3& hi
+)
+{
+	lo = G3D::Vector3::inf();
+	hi = -G3D::Vector3::inf();
+
+	for (size_t c = 0; c < chunkArray.size(); c++) {
+		const G3D::ReferenceCountedPointer<Chunk>& chunk = chunkArray[c];
+		const G3D::ReferenceCountedPointer<Mesh>& srcMesh = chunk->getMesh();
+
+		if (srcMesh.isNull()) {
+			continue;
+		}
+
+		const G3D::CoordinateFrame& cframe = chunk->cframe();
+		Mesh::LevelRef srcLevel = srcMesh->detailLevel(0.0f);
+		const G3D::Array<Mesh::IndexType>& indexArray = srcLevel->indexArray;
+
+		for (int i = 0; i < indexArray.size(); i++) {
+			G3D::Vector3 vertex = cframe.pointToWorldSpace(srcMesh->getVertex(indexArray[i]));
+
+			for (int a = 0; a < 3; a++) {
+				if (vertex[a] < lo[a]) {
+					lo[a] = vertex[a];
+				}
+				if (vertex[a] > hi[a]) {
+					hi[a] = vertex[a];
+				}
+			}
+		}
+	}
+}
+
+// stitches every chunk's geometry, which is in its own local space, into one
+// mesh relative to the centre of the whole set. the caller keeps a transform
+// per chunk, so this is what lets the scene move as a single entity.
 G3D::ReferenceCountedPointer<Mesh> Mesh::aggregate(
 	const std::vector<G3D::ReferenceCountedPointer<Chunk>>& chunkArray,
 	G3D::CoordinateFrame& outCFrame,
 	float& outBoundingRadius
 )
 {
-	return nullptr;
+	G3D::ReferenceCountedPointer<Mesh> mesh = new Mesh();
+
+	{
+		G3D::Vector3 lo, hi;
+		computeAABounds(chunkArray, lo, hi);
+
+		outCFrame.translation = (hi + lo) / 2.0f;
+		outCFrame.rotation = G3D::Matrix3::identity();
+		outBoundingRadius = (hi - lo).magnitude() * 0.5f;
+	}
+
+	mesh->levels.append(new Level(G3D::RenderDevice::QUADS));
+
+	Mesh::LevelRef dstLevel = mesh->levels.last();
+
+	// the destination vertices live in the shared static arrays, so this has to
+	// start from a clean slate or every rebuild would grow without bound
+	visibleGeometry.vertexArray.resize(0, false);
+	visibleGeometry.normalArray.resize(0, false);
+	texCoordArray.resize(0, false);
+	vertexRefCounts.resize(0, false);
+	freeList.resize(0, false);
+	varDirty = true;
+
+	for (size_t c = 0; c < chunkArray.size(); c++) {
+		const G3D::ReferenceCountedPointer<Chunk>& chunk = chunkArray[c];
+		const G3D::ReferenceCountedPointer<Mesh>& srcMesh = chunk->getMesh();
+
+		if (srcMesh.isNull()) {
+			continue;
+		}
+
+		const G3D::CoordinateFrame& cframe = chunk->cframe();
+		Mesh::LevelRef srcLevel = srcMesh->detailLevel(0.3f);
+		const G3D::Array<IndexType>& indexArray = srcLevel->indexArray;
+
+		G3D::CoordinateFrame netTransform = outCFrame.inverse() * cframe;
+
+		for (int i = 0; i < indexArray.size(); i++) {
+			IndexType index = indexArray[i];
+			G3D::Vector3 v = netTransform.pointToWorldSpace(srcMesh->getVertex(index));
+			G3D::Vector3 n = netTransform.vectorToWorldSpace(srcMesh->getNormal(index));
+			G3D::Vector2 t = srcMesh->getTexCoord(index);
+
+			dstLevel->indexArray.append(allocVertex(v, n, t, false));
+		}
+	}
+
+	return mesh;
 }
 
 unsigned int Mesh::allocVertex(
