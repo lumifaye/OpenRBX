@@ -67,9 +67,37 @@ ImageWidget::ImageWidget(Adorn* adorn, const std::string& name) : guiImageDraw(a
 }
 
 ImageButton::ImageButton(Adorn* adorn, Verb* verb, const std::string& name)
-	: VerbWidget(verb), guiImageDraw(adorn, verb->getName().toString())
+	: VerbWidget(verb), guiImageDraw(adorn, verb != nullptr ? verb->getName().toString() : std::string())
 {
 	setName(name);
+}
+
+void PaintedImageButton::render2d(Adorn* adorn)
+{
+	if (!isVisible()) {
+		return;
+	}
+
+	const Rect& rect = static_cast<const Rect&>(getMyRect());
+	const G3D::Rect2D box = G3D::Rect2D::xyxy(rect.low, rect.high);
+
+	adorn->setTexture(0, nullptr);
+	adorn->rect2d(box, edge);
+	adorn->rect2d(box.border(1.0f), face);
+}
+
+void InertImageButton::render2d(Adorn* adorn)
+{
+	if (!isVisible()) {
+		return;
+	}
+
+	const Rect& rect = static_cast<const Rect&>(getMyRect());
+	const G3D::Rect2D box = G3D::Rect2D::xyxy(rect.low, rect.high);
+
+	adorn->setTexture(0, nullptr);
+	adorn->rect2d(box, edge);
+	adorn->rect2d(box.border(1.0f), face);
 }
 
 ImageKeyButton::ImageKeyButton(Adorn* adorn, const std::string& name, SDLKey keyCode)
