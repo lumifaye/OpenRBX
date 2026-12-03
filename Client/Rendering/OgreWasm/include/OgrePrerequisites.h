@@ -50,6 +50,48 @@ class Plane;
 class Ray;
 class AxisAlignedBox;
 class Plane;
+
+/** the group every client asset lands in */
+class ResourceGroupManager
+{
+public:
+	static ResourceGroupManager& getSingleton(void);
+	static ResourceGroupManager* getSingletonPtr(void);
+
+	static const String DEFAULT_RESOURCE_GROUP_NAME;
+	static const String INTERNAL_RESOURCE_GROUP_NAME;
+	static const String AUTODETECT_RESOURCE_GROUP_NAME;
+
+	void addResourceLocation(const String& name, const String& locType, const String& resGroup = DEFAULT_RESOURCE_GROUP_NAME,
+		bool recursive = false, bool readOnly = true)
+	{
+		(void) name;
+		(void) locType;
+		(void) resGroup;
+		(void) recursive;
+		(void) readOnly;
+	}
+
+	void initialiseResourceGroup(const String& name) { (void) name; }
+	void initialiseAllResourceGroups(void) {}
+	void unloadUnreferencedResourcesInGroup(const String& name, bool reloadableOnly = false)
+	{
+		(void) name;
+		(void) reloadableOnly;
+	}
+	void createResourceGroup(const String& name) { (void) name; }
+	bool resourceGroupExists(const String& name) const
+	{
+		(void) name;
+		return true;
+	}
+	StringVectorPtr listResourceNames(const String& name, bool dirs = false)
+	{
+		(void) name;
+		(void) dirs;
+		return nullptr;
+	}
+};
 typedef std::vector<Plane> PlaneList;
 
 class AllocatedObject
