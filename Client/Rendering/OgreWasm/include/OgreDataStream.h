@@ -51,11 +51,10 @@ protected:
 class MemoryDataStream : public DataStream
 {
 public:
-	MemoryDataStream() { mStream = &mContent; mSize = 0; }
-	explicit MemoryDataStream(const String& data) : mContent(data), mOffset(0)
+	MemoryDataStream() : mOffset(0) { mSize = 0; }
+	explicit MemoryDataStream(const String& data, size_t length) : mContent(data, 0, length), mOffset(0)
 	{
-		mStream = &mContent;
-		mSize = data.size();
+		mSize = mContent.size();
 	}
 
 	size_t read(void* buf, size_t count) override
@@ -78,7 +77,6 @@ public:
 private:
 	String mContent;
 	size_t mOffset = 0;
-	String* mStream = nullptr;
 };
 
 /** the client opens files itself in a couple of places and hands the stream over */
