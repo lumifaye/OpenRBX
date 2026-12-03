@@ -8,9 +8,7 @@
 
 #include <G3D/Color3.h>
 #include <G3D/Color4.h>
-#ifndef G3D_WASM
 #include <GLG3D/LightingParameters.h>
-#endif
 #include <chrono>
 #include <memory>
 #include <string>
@@ -23,9 +21,7 @@ extern char sLighting[];
 class Lighting : public DescribedCreatable<Lighting, Instance, sLighting>, public Service
 {
 private:
-#ifndef G3D_WASM
 	G3D::LightingParameters skyParameters;
-#endif
 	G3D::Color3 ambientTop;
 	G3D::Color3 ambientBottom;
 	bool hasSky;
@@ -44,17 +40,11 @@ public:
 
 	std::shared_ptr<Sky> sky;
 
-#ifndef G3D_WASM
 	const G3D::LightingParameters& getSkyParameters() const { return skyParameters; }
-#endif
 	G3D::Color4 getClearColor() const { return clearColor; }
 	void setClearColor(G3D::Color4 value);
 
-#ifdef G3D_WASM
-	G3D::Color3 getLightColor() const { return G3D::Color3(152 / 255.0f, 137 / 255.0f, 102 / 255.0f); }
-#else
 	G3D::Color3 getLightColor() const { return skyParameters.lightColor; }
-#endif
 	void setLightColor(G3D::Color3 value);
 
 	G3D::Color3 getAmbientTop() const { return ambientTop; }
@@ -70,16 +60,12 @@ public:
 	double getMinutesAfterMidnight();
 	void setMinutesAfterMidnight(double value);
 
-#ifndef G3D_WASM
 	float getMoonPhase() { return skyParameters.moonPhase; }
-#endif
 
 	G3D::Vector3 getMoonPosition();
 	G3D::Vector3 getSunPosition();
 
-#ifndef G3D_WASM
 	float getGeographicLatitude() const { return skyParameters.geoLatitude; }
-#endif
 	void setGeographicLatitude(float value);
 
 	G3D::Color3 getClearColor3() const { return G3D::Color3(clearColor.r, clearColor.g, clearColor.b); }
