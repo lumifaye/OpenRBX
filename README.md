@@ -72,6 +72,30 @@ cmake --build build
 
 Once the build completes, the client (`Roblox`) and the RBXGS web service (`WebService`) are in the `build` folder with the libraries they load.
 
+## Web client (work in progress)
+
+There is also a web client that runs the same engine sources in the browser through emscripten and WebGL 2. It is under active development and not usable as a player yet.
+
+What exists today:
+
+* the page shell in `Client/RbxView/web/` draws the classic 2007 hud, chat bar, right hand palette and gui tree
+* `_rbx_play_start`, `_rbx_step` and `_rbx_scene` drive a place from javascript, with input going back through `_rbx_key`, `_rbx_pointer_move`, `_rbx_pointer_button` and `_rbx_wheel`
+* the engine's own `ViewNew::View` and `RenderLibNew` sources are being built for wasm
+* `Client/Rendering/OgreWasm/` holds a small facade that stands in for the parts of Ogre and G3D the renderer calls into, with `Client/Rendering/OgreWasm/g3d/GLG3D/` re hosting the G3D draw interface on top of a WebGL 2 device in `OgreGLDevice`
+
+Test content comes from MaximumADHD's [Roblox-2007-Client](https://github.com/MaximumADHD/Roblox-2007-Client) extraction.
+
+To build it you need [emscripten](https://emscripten.org/) 1.39.20 and the repo checked out next to it:
+
+```sh
+./build-wasm.sh          # compile every object, then link
+./build-wasm.sh -l       # link only, reusing the objects already built
+```
+
+The build writes a site to `/usr/local/build/openrbx-wasm/site` by default, and the rest of the folder holds the objects and the per file logs, so `OUT=/some/other/dir ./build-wasm.sh` moves all of it. Serve the site over http, `python3 -m http.server` is enough, and open `index.html`.
+
+Current limits: the scene draws part geometry through the real renderer, but lighting, textures and the sky are still being filled in, and the facade code is not a general Ogre replacement, it only covers what the 2007 renderer touches.
+
 ## Contributing
 
 If you would like to contribute, please see the [contributing guide](CONTRIBUTING.md).
