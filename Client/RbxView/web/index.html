@@ -51,6 +51,7 @@
   }
   .card h1 { margin: 0 0 6px; font-size: 19px; font-weight: 650; }
   .card p { margin: 0 0 16px; color: var(--muted); }
+  .card p.hint { margin: 0 0 16px; }
   .row { display: flex; flex-wrap: wrap; gap: 10px; }
   button {
     font: inherit;
@@ -160,12 +161,13 @@
 <div id="overlay" class="overlay">
   <div class="card">
     <h1>openrbx web</h1>
-    <p id="overlay-text">load a place, then click the view to take control. <kbd>w</kbd>
+    <p id="overlay-text" aria-live="polite">starting the engine…</p>
+    <p id="controls-text" class="hint">load a place, then click the view to take control. <kbd>w</kbd>
       <kbd>a</kbd> <kbd>s</kbd> <kbd>d</kbd> walk, <kbd>space</kbd> jump, <kbd>esc</kbd> release the mouse.</p>
     <div class="row">
-      <button id="sample" class="primary" type="button">load sample</button>
+      <button id="sample" class="primary" type="button" disabled>load sample</button>
       <input id="file" type="file" accept=".xml,.rbxlx" hidden>
-      <button id="open" type="button">open place file</button>
+      <button id="open" type="button" disabled>open place file</button>
       <button id="resume" type="button" hidden>back to the game</button>
     </div>
   </div>
@@ -193,9 +195,61 @@
   var toastTimer = 0;
 
   var Module = {
-    onRuntimeInitialized: function () { window.__rbxReady = true; }
+    onRuntimeInitialized: function () {
+      engineReady = true;
+      window.__rbxReady = true;
+      clearTimeout(readyTimeout);
+      sampleBtn.disabled = false;
+      openBtn.disabled = false;
+      overlayText.textContent = startHint;
+      var waiting = engineWaiting;
+      engineWaiting = [];
+      for (var i = 0; i < waiting.length; i++) waiting[i].callback();
+    }
   };
   window.Module = Module;
+
+  var engineReady = false;
+  var engineWaiting = [];
+  var readyTimeout = 0;
+  var startHint = document.getElementById('controls-text').textContent;
+
+  // nothing may touch wasm memory before the runtime is up, so every session
+  // entry point waits here first
+  function whenReady(callback, fail) {
+    if (engineReady) {
+      callback();
+      return;
+    }
+    engineWaiting.push({ callback: callback, fail: fail });
+  }
+
+  function engineFailed(reason) {
+    engineReady = false;
+    var waiting = engineWaiting;
+    engineWaiting = [];
+    for (var i = 0; i < waiting.length; i++) {
+      if (waiting[i].fail) waiting[i].fail(reason);
+    }
+    busy(false);
+    overlayText.textContent = reason;
+    resumeBtn.hidden = true;
+    showToast(reason, true);
+  }
+
+  readyTimeout = setTimeout(function () {
+    if (!engineReady) engineFailed('the engine is taking longer than usual. reload the page to try again.');
+  }, 45000);
+
+  // the script that loads the engine reports back here if it cannot download
+  window.__rbxEngineFailed = function (reason) { engineFailed(reason); };
+
+  // every call into the engine goes through here so a slow start can never
+  // reach into wasm memory before the runtime exists
+  function engineCall(name, returnType, argTypes, args) {
+    if (!engineReady) return returnType === 'string' ? '' : 0;
+    return Module.ccall(name, returnType, argTypes, args);
+  }
 
   function showToast(text, isError) {
     toast.textContent = text.trim();
@@ -208,6 +262,7 @@
   function busy(state, label) {
     sampleBtn.disabled = state;
     openBtn.disabled = state;
+    openBtn.setAttribute('aria-disabled', state ? 'true' : 'false');
     if (label) overlayText.textContent = label;
   }
 
@@ -611,7 +666,7 @@
       ({ ' ': 32, ArrowUp: 273, ArrowDown: 274, ArrowRight: 275, ArrowLeft: 276 }[event.key] || 0);
     if (key === 32) event.preventDefault();
     if (!key) return;
-    Module.ccall('rbx_key', '', ['number', 'number', 'number', 'number', 'number'],
+    engineCall('rbx_key', '', ['number', 'number', 'number', 'number', 'number'],
       [key, down ? 1 : 0, event.shiftKey ? 1 : 0, event.ctrlKey ? 1 : 0, event.altKey ? 1 : 0]);
   }
 
@@ -640,12 +695,12 @@
     if (!running) return;
     // move the button through either way, so holding right still enters
     // mouselook on the very click that grabs the mouse
-    Module.ccall('rbx_pointer_button', '', ['number', 'number'], [1, event.button]);
+    engineCall('rbx_pointer_button', '', ['number', 'number'], [1, event.button]);
     if (!pointerLocked) requestPlay();
   });
   window.addEventListener('mouseup', function (event) {
     if (!running) return;
-    Module.ccall('rbx_pointer_button', '', ['number', 'number'], [0, event.button]);
+    engineCall('rbx_pointer_button', '', ['number', 'number'], [0, event.button]);
   });
   window.addEventListener('mousemove', function (event) {
     if (!running) return;
@@ -655,17 +710,17 @@
       // into the look delta
       lastCursor.x += event.movementX;
       lastCursor.y += event.movementY;
-      Module.ccall('rbx_pointer_move', '', ['number', 'number'], [lastCursor.x, lastCursor.y]);
+      engineCall('rbx_pointer_move', '', ['number', 'number'], [lastCursor.x, lastCursor.y]);
     } else {
       var point = cursorFromEvent(event);
       lastCursor = point;
-      Module.ccall('rbx_pointer_move', '', ['number', 'number'], [point.x, point.y]);
+      engineCall('rbx_pointer_move', '', ['number', 'number'], [point.x, point.y]);
     }
   });
   canvas.addEventListener('wheel', function (event) {
     if (!running) return;
     event.preventDefault();
-    Module.ccall('rbx_wheel', '', ['number'], [event.deltaY < 0 ? 1 : 0]);
+    engineCall('rbx_wheel', '', ['number'], [event.deltaY < 0 ? 1 : 0]);
   }, { passive: false });
 
   document.addEventListener('pointerlockchange', function () {
@@ -674,15 +729,15 @@
       overlay.hidden = true;
       hintEl.textContent = 'esc to release';
       lastCursor = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 };
-      Module.ccall('rbx_pointer_move', '', ['number', 'number'], [lastCursor.x, lastCursor.y]);
-      Module.ccall('rbx_viewport', '', ['number', 'number'], [canvas.clientWidth, canvas.clientHeight]);
+      engineCall('rbx_pointer_move', '', ['number', 'number'], [lastCursor.x, lastCursor.y]);
+      engineCall('rbx_viewport', '', ['number', 'number'], [canvas.clientWidth, canvas.clientHeight]);
     } else if (running) {
       overlay.hidden = false;
       overlayText.textContent = 'paused. click back in to keep playing.';
       resumeBtn.hidden = false;
       hintEl.textContent = 'click to play';
       lastCursor = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 };
-      Module.ccall('rbx_pointer_move', '', ['number', 'number'], [lastCursor.x, lastCursor.y]);
+      engineCall('rbx_pointer_move', '', ['number', 'number'], [lastCursor.x, lastCursor.y]);
     }
   });
 
@@ -707,7 +762,7 @@
   }
 
   function press(key, down) {
-    Module.ccall('rbx_key', '', ['number', 'number', 'number', 'number', 'number'],
+    engineCall('rbx_key', '', ['number', 'number', 'number', 'number', 'number'],
       [key, down ? 1 : 0, 0, 0, 0]);
   }
 
@@ -752,7 +807,7 @@
   function releaseLook() {
     if (lookPointer === null) return;
     lookPointer = null;
-    Module.ccall('rbx_pointer_button', '', ['number', 'number'], [0, 2]);
+    engineCall('rbx_pointer_button', '', ['number', 'number'], [0, 2]);
   }
 
   // touches that start on the stick element itself are for the stick
@@ -784,7 +839,7 @@
     } else {
       lookPointer = event.pointerId;
       lookLast = { x: event.clientX, y: event.clientY };
-      Module.ccall('rbx_pointer_button', '', ['number', 'number'], [1, 2]);
+      engineCall('rbx_pointer_button', '', ['number', 'number'], [1, 2]);
     }
   });
 
@@ -798,7 +853,7 @@
       lastCursor.x += event.clientX - lookLast.x;
       lastCursor.y += event.clientY - lookLast.y;
       lookLast = { x: event.clientX, y: event.clientY };
-      Module.ccall('rbx_pointer_move', '', ['number', 'number'], [lastCursor.x, lastCursor.y]);
+      engineCall('rbx_pointer_move', '', ['number', 'number'], [lastCursor.x, lastCursor.y]);
     }
   });
 
@@ -826,7 +881,7 @@
 
   function resize() {
     if (running) {
-      Module.ccall('rbx_viewport', '', ['number', 'number'], [canvas.clientWidth, canvas.clientHeight]);
+      engineCall('rbx_viewport', '', ['number', 'number'], [canvas.clientWidth, canvas.clientHeight]);
     }
   }
   window.addEventListener('resize', resize);
@@ -839,13 +894,27 @@
     try {
       Module.HEAPU8.set(bytes, ptr);
       Module.HEAPU8[ptr + bytes.length] = 0;
-      return Module.ccall('rbx_play_start', 'string', ['number'], [ptr]);
+      return engineCall('rbx_play_start', 'string', ['number'], [ptr]);
     } finally {
       Module._free(ptr);
     }
   }
 
   function startPlace(xml, label) {
+    if (!engineReady) {
+      if (window.__rbxLoadFailed) {
+        engineFailed('the engine did not download. check that openrbx.js and openrbx.wasm are next to this page.');
+        return;
+      }
+      // still starting up: wait for it rather than reaching into wasm memory
+      busy(true, 'starting the engine…');
+      whenReady(
+        function () { startPlace(xml, label); },
+        function () { /* engineFailed already reported it */ }
+      );
+      return;
+    }
+
     busy(true, 'loading ' + label + '…');
     showToast('');
     setTimeout(function () {
@@ -861,9 +930,9 @@
         busy(false);
         overlay.hidden = true;
         resumeBtn.hidden = true;
-        Module.ccall('rbx_input_attach', '', [], []);
+        engineCall('rbx_input_attach', '', [], []);
         resize();
-        Module.ccall('rbx_viewport', '', ['number', 'number'], [canvas.clientWidth, canvas.clientHeight]);
+        engineCall('rbx_viewport', '', ['number', 'number'], [canvas.clientWidth, canvas.clientHeight]);
         lastFrame = performance.now();
         requestAnimationFrame(tick);
         showToast(label + ' loaded');
@@ -879,7 +948,7 @@
     var dt = Math.min(1 / 20, Math.max(1 / 240, (now - lastFrame) / 1000)) || 1 / 60;
     lastFrame = now;
 
-    var report = Module.ccall('rbx_step', 'string', ['number'], [dt]);
+    var report = engineCall('rbx_step', 'string', ['number'], [dt]);
     if (report && report.length > 2) {
       try {
         engineLog(JSON.parse(report), false);
@@ -887,7 +956,7 @@
     }
 
     try {
-      scene = JSON.parse(Module.ccall('rbx_scene', 'string', [], []));
+      scene = JSON.parse(engineCall('rbx_scene', 'string', [], []));
       if (scene && scene.parts) partsEl.textContent = scene.parts.length;
       drawScene();
     } catch (error) {
@@ -936,6 +1005,17 @@
   });
 })();
 </script>
-<script src="openrbx.js"></script>
+<script>
+  (function () {
+    var script = document.createElement('script');
+    script.src = 'openrbx.js';
+    script.async = true;
+    script.onerror = function () {
+      window.__rbxLoadFailed = true;
+      if (window.__rbxEngineFailed) window.__rbxEngineFailed('the engine did not download. check that openrbx.js and openrbx.wasm are next to this page.');
+    };
+    document.body.appendChild(script);
+  })();
+</script>
 </body>
 </html>
