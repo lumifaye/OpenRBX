@@ -18,8 +18,13 @@ extern "C" {
 	#include "../IJG/jconfig.h"
 	#include "../IJG/cdjpeg.h"
 #else
+#ifdef G3D_WASM
+	#include "../IJG/jconfig.h"
+	#include "../IJG/jpeglib.h"
+#else
 	#include <jconfig.h>
 	#include <jpeglib.h>
+#endif
 #endif
 }
 
