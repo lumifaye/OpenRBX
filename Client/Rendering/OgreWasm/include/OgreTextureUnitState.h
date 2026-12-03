@@ -84,6 +84,10 @@ enum EnvMapType
 class TextureUnitState
 {
 public:
+	static const EnvMapType ENV_CURVED = ::Ogre::ENV_CURVED;
+	static const EnvMapType ENV_PLANAR = ::Ogre::ENV_PLANAR;
+	static const EnvMapType ENV_REFLECTION = ::Ogre::ENV_REFLECTION;
+	static const EnvMapType ENV_NORMAL = ::Ogre::ENV_NORMAL;
 	static const TextureAddressingMode TAM_WRAP = ::Ogre::TAM_WRAP;
 	static const TextureAddressingMode TAM_CLAMP = ::Ogre::TAM_CLAMP;
 	static const TextureAddressingMode TAM_MIRROR = ::Ogre::TAM_MIRROR;
