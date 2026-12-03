@@ -10,6 +10,8 @@
 
 namespace Ogre {
 
+class Image;
+
 /** a thin handle over a GLG3D texture, so the ogre side of the client and the
     g3d side of the render library end up drawing the same webgl object */
 class Texture : public Resource
@@ -27,6 +29,7 @@ public:
 	~Texture() override;
 
 	void load(bool backgroundThread = false) override { (void) backgroundThread; }
+	void loadImage(const Image& image);
 	void unload(void) override {}
 
 	unsigned int getWidth(void) const { return mWidth; }
