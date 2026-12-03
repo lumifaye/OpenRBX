@@ -116,6 +116,8 @@ public:
 		perp.normalise();
 		return perp;
 	}
+	inline Vector3 abs(void) const { return Vector3(fabs(x), fabs(y), fabs(z)); }
+	inline Vector3 clone(void) const { return Vector3(x, y, z); }
 	inline Real getMaxComponent() const { return std::max(std::max(x, y), z); }
 	inline Real getMinComponent() const { return std::min(std::min(x, y), z); }
 

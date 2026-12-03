@@ -49,6 +49,8 @@ class Sphere;
 class Plane;
 class Ray;
 class AxisAlignedBox;
+class Plane;
+typedef std::vector<Plane> PlaneList;
 
 class AllocatedObject
 {
