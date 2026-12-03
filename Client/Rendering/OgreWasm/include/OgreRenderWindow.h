@@ -25,6 +25,7 @@ public:
 	bool isActive(void) const { return true; }
 	void setAutoUpdated(bool autoUpdate) { (void) autoUpdate; }
 	void swapBuffers(void) {}
+	void update(void) { (void) 0; }
 	void windowMovedOrResized(void) {}
 
 	void reposition(int left, int top) { (void) left; (void) top; }
