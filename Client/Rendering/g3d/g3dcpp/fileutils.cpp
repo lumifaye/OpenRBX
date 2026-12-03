@@ -32,6 +32,7 @@
 /**
  Pick up libjpeg headers locally on Windows, but from the system on all other platforms.
 */
+#ifndef G3D_WASM
 extern "C" {
 #if (defined(_MSC_VER) || defined(__MINGW32__))
 	#include "../IJG/jpeglib.h"
@@ -39,6 +40,7 @@ extern "C" {
 	#include <jpeglib.h>
 #endif
 }
+#endif
 
 #ifdef G3D_WIN32
     //for _mkdir and _stat
