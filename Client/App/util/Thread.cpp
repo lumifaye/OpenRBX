@@ -11,6 +11,11 @@
 #include <unistd.h>
 #endif
 
+// emscripten has no lwp ids; the priority setter below is a no-op there
+#if defined(__EMSCRIPTEN__)
+#define gettid() 0
+#endif
+
 namespace RBX {
 
 static thread_local std::unique_ptr<std::string> threadName;
