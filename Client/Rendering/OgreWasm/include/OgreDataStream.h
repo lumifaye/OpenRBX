@@ -3,6 +3,9 @@
 
 #include "OgrePrerequisites.h"
 
+#include <fstream>
+#include <ios>
+
 namespace Ogre {
 
 class DataStream
@@ -77,6 +80,59 @@ private:
 	size_t mOffset = 0;
 	String* mStream = nullptr;
 };
+
+/** the client opens files itself in a couple of places and hands the stream over */
+class FileStreamDataStream : public DataStream
+{
+public:
+	FileStreamDataStream(std::ifstream* stream, bool freeOnClose = true) : mStream(stream), mFreeOnClose(freeOnClose)
+	{
+		if (mStream != nullptr) {
+			std::streampos current = mStream->tellg();
+			mStream->seekg(0, std::ios_base::end);
+			mSize = (size_t) mStream->tellg();
+			mStream->seekg(current);
+		}
+	}
+
+	~FileStreamDataStream() override
+	{
+		if (mFreeOnClose && mStream != nullptr) {
+			mStream->close();
+			delete mStream;
+		}
+	}
+
+	size_t read(void* buf, size_t count) override
+	{
+		if (mStream == nullptr) {
+			return 0;
+		}
+		mStream->read((char*) buf, (std::streamsize) count);
+		return (size_t) mStream->gcount();
+	}
+
+	size_t tell(void) const override { return mStream != nullptr ? (size_t) mStream->tellg() : 0; }
+	void seek(size_t pos) override
+	{
+		if (mStream != nullptr) {
+			mStream->seekg((std::streamoff) pos);
+		}
+	}
+	bool eof(void) const override { return mStream == nullptr || mStream->eof(); }
+	void close(void) override
+	{
+		if (mStream != nullptr) {
+			mStream->close();
+		}
+	}
+
+private:
+	std::ifstream* mStream = nullptr;
+	bool mFreeOnClose = true;
+};
+
+typedef std::shared_ptr<DataStream> DataStreamPtr;
 
 } // namespace Ogre
 
