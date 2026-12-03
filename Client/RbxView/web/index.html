@@ -3,1074 +3,276 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>openrbx web</title>
+<title>OpenRBX web</title>
 <style>
   :root {
-    color-scheme: dark;
-    --bg: #171614;
-    --panel: #201f1b;
-    --ink: #e9e5da;
-    --muted: #a09a8c;
-    --line: #35322b;
-    --accent: #cfa14a;
-    --error: #e09086;
+    color-scheme: light dark;
+    --bg: #f7f6f3;
+    --panel: #fffdf9;
+    --ink: #23211d;
+    --muted: #6b675f;
+    --line: #e2ded6;
+    --accent: #3f6a4a;
+    --warn: #8a6320;
+    --error: #98352c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1a17;
+      --panel: #232218;
+      --ink: #e8e4da;
+      --muted: #a5a094;
+      --line: #3a382f;
+      --accent: #8fbf9a;
+      --warn: #d8b46a;
+      --error: #e09086;
+    }
   }
   * { box-sizing: border-box; }
-  html, body { height: 100%; }
   body {
     margin: 0;
+    font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
     background: var(--bg);
     color: var(--ink);
-    font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-    overflow: hidden;
   }
-  #stage {
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    display: block;
-    background: #23211c;
-    touch-action: none;
+  main {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 24px 16px 48px;
   }
-  .overlay {
-    position: fixed;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    padding: 24px;
-    background: rgba(20, 19, 16, 0.82);
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: end;
+    justify-content: space-between;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--line);
   }
-  .overlay[hidden] { display: none; }
-  .card {
-    width: min(520px, 100%);
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    padding: 22px 24px;
-  }
-  .card h1 { margin: 0 0 6px; font-size: 19px; font-weight: 650; }
-  .card p { margin: 0 0 16px; color: var(--muted); }
-  .card p.hint { margin: 0 0 16px; }
-  .row { display: flex; flex-wrap: wrap; gap: 10px; }
+  h1 { font-size: 22px; margin: 0; font-weight: 650; }
+  p.lede { margin: 4px 0 0; color: var(--muted); max-width: 62ch; }
+  .controls { display: flex; gap: 10px; align-items: center; }
   button {
     font: inherit;
-    padding: 9px 15px;
-    min-height: 40px;
+    padding: 9px 14px;
     border: 1px solid var(--line);
-    border-radius: 7px;
-    background: #2a2823;
+    border-radius: 6px;
+    background: var(--panel);
     color: var(--ink);
     cursor: pointer;
   }
   button:hover { border-color: var(--accent); }
-  button:focus-visible, #stage:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  button.primary { background: #3a3223; border-color: #5a4a2c; }
-  button:disabled { opacity: .5; cursor: default; }
-  #hud {
-    position: fixed;
-    left: 16px;
-    bottom: 16px;
-    display: flex;
-    gap: 14px;
-    padding: 7px 12px;
-    border-radius: 6px;
-    background: rgba(20, 19, 16, 0.66);
-    color: var(--muted);
-    font-size: 12px;
-    pointer-events: none;
+  button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
-  #hud b { color: var(--ink); font-weight: 550; }
-  #toast {
-    position: fixed;
-    left: 50%;
-    top: 18px;
-    transform: translateX(-50%);
-    max-width: min(680px, calc(100% - 32px));
-    padding: 9px 14px;
-    border-radius: 6px;
-    background: rgba(20, 19, 16, 0.9);
+  button:disabled { opacity: .55; cursor: progress; }
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: 20px;
+    margin-top: 20px;
+  }
+  @media (max-width: 860px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+  section {
+    background: var(--panel);
     border: 1px solid var(--line);
-    font-size: 12.5px;
+    border-radius: 8px;
+    padding: 14px 16px;
+    min-width: 0;
+  }
+  h2 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: .06em;
     color: var(--muted);
+    margin: 0 0 10px;
+  }
+  #status { color: var(--muted); margin: 0 0 10px; }
+  #status.error { color: var(--error); }
+  pre {
+    margin: 0;
+    font: 12.5px/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     white-space: pre-wrap;
-    max-height: 40vh;
+    word-break: break-word;
+    max-height: 70vh;
     overflow: auto;
   }
-  #toast[hidden] { display: none; }
-  #toast.error { border-color: #6b3a33; color: var(--error); }
-  #stick {
-    position: fixed;
-    left: 22px;
-    bottom: 22px;
-    width: 132px;
-    height: 132px;
-    border-radius: 50%;
-    border: 2px solid rgba(233, 229, 218, .35);
-    background: rgba(20, 19, 16, .35);
-    touch-action: none;
-  }
-  #stick-knob {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 56px;
-    height: 56px;
-    margin: -28px 0 0 -28px;
-    border-radius: 50%;
-    background: rgba(233, 229, 218, .55);
-  }
-  #jump {
-    position: fixed;
-    right: 22px;
-    bottom: 26px;
-    width: 84px;
-    height: 84px;
-    min-height: 0;
-    border-radius: 50%;
-    padding: 0;
+  .log-line { display: block; }
+  .log-warn { color: var(--warn); }
+  .log-error { color: var(--error); }
+  .tree-line { display: block; }
+  .tree-name { color: var(--muted); }
+  .summary {
+    display: flex;
+    gap: 18px;
+    margin-top: 10px;
+    color: var(--muted);
     font-size: 13px;
-    touch-action: none;
-  }
-  kbd {
-    font: 12px ui-monospace, Menlo, Consolas, monospace;
-    padding: 1px 5px;
-    border: 1px solid var(--line);
-    border-bottom-width: 2px;
-    border-radius: 4px;
-    background: #2a2823;
   }
 </style>
 </head>
 <body>
-<canvas id="stage" tabindex="0" aria-label="game view"></canvas>
-
-<div id="toast" role="status" aria-live="polite" hidden></div>
-
-<div id="stick" hidden aria-hidden="true">
-  <div id="stick-knob"></div>
-</div>
-<button id="jump" hidden type="button" aria-label="jump">jump</button>
-
-<div id="hud" aria-hidden="true">
-  <span><b id="hud-fps">0</b> fps</span>
-  <span><b id="hud-parts">0</b> parts</span>
-  <span id="hud-hint">click to play</span>
-</div>
-
-<div id="overlay" class="overlay">
-  <div class="card">
-    <h1>openrbx web</h1>
-    <p id="overlay-text" aria-live="polite">starting the engine…</p>
-    <p id="controls-text" class="hint">load a place, then click the view to take control. <kbd>w</kbd>
-      <kbd>a</kbd> <kbd>s</kbd> <kbd>d</kbd> walk, <kbd>space</kbd> jump, <kbd>esc</kbd> release the mouse.</p>
-    <div class="row">
-      <button id="sample" class="primary" type="button" disabled>load sample</button>
-      <input id="file" type="file" accept=".xml,.rbxlx" hidden>
-      <button id="open" type="button" disabled>open place file</button>
-      <button id="resume" type="button" hidden>back to the game</button>
+<main>
+  <header>
+    <div>
+      <h1>OpenRBX web</h1>
+      <p class="lede">the engine compiled to wasm. drop in a place file and it loads the datamodel, runs the scripts and prints the tree.</p>
     </div>
-  </div>
-</div>
+    <div class="controls">
+      <input id="file" type="file" accept=".xml,.rbxlx,.rbxl" hidden>
+      <button id="open" type="button">open place file</button>
+      <button id="sample" type="button">load sample</button>
+    </div>
+  </header>
 
+  <div class="grid">
+    <section>
+      <h2>instance tree</h2>
+      <div id="summary" class="summary"></div>
+      <pre id="tree" aria-live="polite"></pre>
+    </section>
+    <section>
+      <h2>engine log</h2>
+      <p id="status">nothing loaded yet.</p>
+      <pre id="log" aria-live="polite"></pre>
+    </section>
+  </div>
+</main>
 <script>
 (function () {
-  var canvas = document.getElementById('stage');
-  var overlay = document.getElementById('overlay');
-  // filled in by the build with this build's fingerprint
-  window.__rbxBuild = '__BUILD__';
-  if (window.__rbxBuild.indexOf('__BUILD') === 0) window.__rbxBuild = '';
-
-  var overlayText = document.getElementById('overlay-text');
-  var controlsText = document.getElementById('controls-text');
-  var toast = document.getElementById('toast');
-  var fpsEl = document.getElementById('hud-fps');
-  var partsEl = document.getElementById('hud-parts');
-  var hintEl = document.getElementById('hud-hint');
-  var sampleBtn = document.getElementById('sample');
-  var openBtn = document.getElementById('open');
-  var resumeBtn = document.getElementById('resume');
-  var fileInput = document.getElementById('file');
-  var gl = canvas.getContext('webgl', { antialias: true });
-
-  var running = false;
-  var scene = null;
-  var frameTimes = [];
-  var lastFrame = 0;
-  var toastTimer = 0;
-
   var Module = {
-    // a failure anywhere in the runtime must surface, not leave a dead page
-    onAbort: function (reason) {
-      engineFailed('the engine stopped: ' + (reason || 'unknown error') + '. reload the page to try again.');
-    },
     onRuntimeInitialized: function () {
-      engineReady = true;
       window.__rbxReady = true;
-      clearTimeout(readyTimeout);
-      sampleBtn.disabled = false;
-      openBtn.disabled = false;
-      overlayText.textContent = startHint;
-      toast.hidden = true;
-
-      var waiting = engineWaiting;
-      engineWaiting = [];
-      if (waiting.length) {
-        for (var i = 0; i < waiting.length; i++) waiting[i].callback();
-      } else if (!waitingOnEngine) {
-        overlayText.textContent = startHint;
-        controlsText.hidden = true;
-      }
+      setStatus('');
     }
   };
   window.Module = Module;
 
-  var engineReady = false;
-  var engineWaiting = [];
-  var readyTimeout = 0;
-  var startHint = controlsText.textContent;
+  var statusEl = document.getElementById('status');
+  var treeEl = document.getElementById('tree');
+  var logEl = document.getElementById('log');
+  var summaryEl = document.getElementById('summary');
+  var openBtn = document.getElementById('open');
+  var sampleBtn = document.getElementById('sample');
+  var fileInput = document.getElementById('file');
 
-  // nothing may touch wasm memory before the runtime is up, so every session
-  // entry point waits here first
-  function whenReady(callback, fail) {
-    if (engineReady) {
-      callback();
-      return;
-    }
-    engineWaiting.push({ callback: callback, fail: fail });
+  function setStatus(text, isError) {
+    statusEl.textContent = text;
+    statusEl.classList.toggle('error', !!isError);
   }
 
-  function engineFailed(reason) {
-    engineReady = false;
-    var waiting = engineWaiting;
-    engineWaiting = [];
-    for (var i = 0; i < waiting.length; i++) {
-      if (waiting[i].fail) waiting[i].fail(reason);
-    }
-    busy(true, reason);
-    // the card may be hidden because a session is running: a failure has to
-    // become visible, not just be written into a card nobody can see
-    overlay.hidden = false;
-    overlayText.textContent = reason;
-    controlsText.hidden = true;
-    resumeBtn.hidden = true;
-    hintEl.textContent = 'reload to play';
-    showToast(reason, true);
-  }
-
-  readyTimeout = setTimeout(function () {
-    if (engineReady) return;
-    if (waitingOnEngine) {
-      // still downloading what they asked for: say so, keep waiting
-      overlayText.textContent = 'the engine is still downloading, this can take a minute on a slow connection.';
-      return;
-    }
-    engineFailed('the engine is taking longer than usual. reload the page to try again.');
-  }, 45000);
-
-  // the script that loads the engine reports back here if it cannot download
-  window.__rbxEngineFailed = function (reason) { engineFailed(reason); };
-
-  // every call into the engine goes through here so a slow start can never
-  // reach into wasm memory before the runtime exists
-  function engineCall(name, returnType, argTypes, args) {
-    if (!engineReady) return returnType === 'string' ? '' : 0;
-    // a name the engine does not export would abort the whole runtime, so
-    // answer it here instead of letting wasm assert
-    if (typeof Module['_' + name] !== 'function') {
-      console.warn('engine has no export named ' + name + ', ignoring the call');
-      return returnType === 'string' ? '' : 0;
-    }
-    return Module.ccall(name, returnType, argTypes, args);
-  }
-
-  function showToast(text, isError) {
-    toast.textContent = text.trim();
-    toast.classList.toggle('error', !!isError);
-    toast.hidden = !text;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { toast.hidden = true; }, 6000);
-  }
-
-  var waitingOnEngine = false;
-  var waitingLabel = '';
-
-  function busy(state, label) {
-    sampleBtn.disabled = state;
+  function busy(state) {
     openBtn.disabled = state;
-    openBtn.setAttribute('aria-disabled', state ? 'true' : 'false');
-    if (label) overlayText.textContent = label;
+    sampleBtn.disabled = state;
   }
 
-  function engineLog(report, isError) {
-    var log = (report && report.log) || '';
-    if (!log) return;
-    showToast(log, isError || !!(report && report.ok === false));
+  function renderLog(text) {
+    logEl.textContent = '';
+    if (!text) return;
+    text.split('\n').forEach(function (line) {
+      if (!line) return;
+      var tab = line.indexOf('\t');
+      var kind = tab >= 0 ? line.slice(0, tab) : 'log';
+      var message = tab >= 0 ? line.slice(tab + 1) : line;
+      var span = document.createElement('span');
+      span.className = 'log-line log-' + kind;
+      span.textContent = message;
+      logEl.appendChild(span);
+    });
   }
 
-  function showLoading(text) {
-    // a place is still being parsed: muted, not an error
-    toast.textContent = text;
-    toast.classList.remove('error');
-    toast.hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { toast.hidden = true; }, 6000);
-  }
-
-  // ---- rendering -------------------------------------------------------
-
-  var vsSource =
-    'attribute vec3 aPos;' +
-    'uniform mat4 uViewProj;' +
-    'uniform mat4 uModel;' +
-    'varying vec3 vNormal;' +
-    'varying vec3 vWorld;' +
-    'void main() {' +
-    '  vec4 world = uModel * vec4(aPos, 1.0);' +
-    '  vWorld = world.xyz;' +
-    '  vNormal = normalize(mat3(uModel) * aPos);' +
-    '  gl_Position = uViewProj * world;' +
-    '}';
-
-  var fsSource =
-    'precision mediump float;' +
-    'varying vec3 vNormal;' +
-    'varying vec3 vWorld;' +
-    'uniform vec3 uColor;' +
-    'uniform float uAlpha;' +
-    'uniform vec3 uLightDir;' +
-    'void main() {' +
-    '  float light = 0.55 + 0.45 * max(dot(normalize(vNormal), normalize(uLightDir)), 0.0);' +
-    '  gl_FragColor = vec4(uColor * light, uAlpha);' +
-    '}';
-
-  function makeShader(type, source) {
-    var shader = gl.createShader(type);
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-      throw new Error(gl.getShaderInfoLog(shader));
+  function renderTree(node, depth, count) {
+    var span = document.createElement('span');
+    span.className = 'tree-line';
+    span.style.paddingLeft = (depth * 16) + 'px';
+    span.textContent = node.className;
+    if (node.name && node.name !== node.className) {
+      var name = document.createElement('span');
+      name.className = 'tree-name';
+      name.textContent = ' "' + node.name + '"';
+      span.appendChild(name);
     }
-    return shader;
+    count.value += 1;
+    treeEl.appendChild(span);
+    (node.children || []).forEach(function (child) {
+      renderTree(child, depth + 1, count);
+    });
   }
 
-  var program = null;
-  var attribs = {};
-  var uniforms = {};
-
-  function initGL() {
-    if (program) return;
-    var prog = gl.createProgram();
-    gl.attachShader(prog, makeShader(gl.VERTEX_SHADER, vsSource));
-    gl.attachShader(prog, makeShader(gl.FRAGMENT_SHADER, fsSource));
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      throw new Error(gl.getProgramInfoLog(prog));
-    }
-    program = prog;
-    attribs.pos = gl.getAttribLocation(prog, 'aPos');
-    uniforms.viewProj = gl.getUniformLocation(prog, 'uViewProj');
-    uniforms.model = gl.getUniformLocation(prog, 'uModel');
-    uniforms.color = gl.getUniformLocation(prog, 'uColor');
-    uniforms.alpha = gl.getUniformLocation(prog, 'uAlpha');
-    uniforms.lightDir = gl.getUniformLocation(prog, 'uLightDir');
-    gl.enable(gl.DEPTH_TEST);
-    // a place is a shell of thin walls, so drawing both sides keeps rooms
-    // solid instead of letting you see straight through a wall from inside
-    gl.disable(gl.CULL_FACE);
-  }
-
-  // a unit cube centred on the origin
-  var cube = new Float32Array([
-    -0.5,-0.5, 0.5,  0.5,-0.5, 0.5,  0.5, 0.5, 0.5, -0.5,-0.5, 0.5,  0.5, 0.5, 0.5, -0.5, 0.5, 0.5,
-     0.5,-0.5,-0.5, -0.5,-0.5,-0.5, -0.5, 0.5,-0.5,  0.5,-0.5,-0.5, -0.5, 0.5,-0.5,  0.5, 0.5,-0.5,
-     0.5,-0.5, 0.5,  0.5,-0.5,-0.5,  0.5, 0.5,-0.5,  0.5,-0.5, 0.5,  0.5, 0.5,-0.5,  0.5, 0.5, 0.5,
-    -0.5,-0.5,-0.5, -0.5,-0.5, 0.5, -0.5, 0.5, 0.5, -0.5,-0.5,-0.5, -0.5, 0.5, 0.5, -0.5, 0.5,-0.5,
-    -0.5, 0.5, 0.5,  0.5, 0.5, 0.5,  0.5, 0.5,-0.5, -0.5, 0.5, 0.5,  0.5, 0.5,-0.5, -0.5, 0.5,-0.5,
-    -0.5,-0.5,-0.5,  0.5,-0.5,-0.5,  0.5,-0.5, 0.5, -0.5,-0.5,-0.5,  0.5,-0.5, 0.5, -0.5,-0.5, 0.5
-  ]);
-  var cubeBuffer = null;
-
-  // a twelve segment sphere, scaled per instance
-  var sphere = (function () {
-    var verts = [];
-    var segments = 12;
-    var rings = 8;
-    for (var r = 0; r < rings; r++) {
-      var v0 = r / rings * Math.PI;
-      var v1 = (r + 1) / rings * Math.PI;
-      for (var s = 0; s < segments; s++) {
-        var u0 = s / segments * Math.PI * 2;
-        var u1 = (s + 1) / segments * Math.PI * 2;
-        var p = function (u, v) {
-          return [Math.cos(u) * Math.sin(v) * 0.5, Math.cos(v) * 0.5, Math.sin(u) * Math.sin(v) * 0.5];
-        };
-        var a = p(u0, v0), b = p(u1, v0), c = p(u1, v1), d = p(u0, v1);
-        verts.push.apply(verts, a.concat(b, c));
-        verts.push.apply(verts, a.concat(c, d));
-      }
-    }
-    return new Float32Array(verts);
-  })();
-  var sphereBuffer = null;
-
-  // a twenty segment cylinder lying along the part's long axis, so scaling by
-  // the part size gives the right radius and length
-  var cylinder = (function () {
-    var verts = [];
-    var segments = 20;
-    var point = function (u, along, r) {
-      return [along, Math.cos(u) * r, Math.sin(u) * r];
-    };
-    for (var s = 0; s < segments; s++) {
-      var u0 = s / segments * Math.PI * 2;
-      var u1 = (s + 1) / segments * Math.PI * 2;
-      // side, two triangles
-      var a = point(u0, -0.5, 0.5), b = point(u1, -0.5, 0.5);
-      var c = point(u1, 0.5, 0.5), d = point(u0, 0.5, 0.5);
-      verts.push.apply(verts, a.concat(b, c, a.concat(c, d)));
-      // end caps
-      verts.push.apply(verts, point(u0, 0.5, 0.5).concat(point(u1, 0.5, 0.5), [0.5, 0, 0]));
-      verts.push.apply(verts, point(u0, -0.5, 0.5).concat([-0.5, 0, 0], point(u1, -0.5, 0.5)));
-    }
-    return new Float32Array(verts);
-  })();
-  var cylinderBuffer = null;
-
-  function geometryFor(part) {
-    if (part.shape === 'ball') return { buffer: sphereBuffer, count: sphere.length / 3 };
-    if (part.shape === 'cylinder') return { buffer: cylinderBuffer, count: cylinder.length / 3 };
-    return { buffer: cubeBuffer, count: cube.length / 3 };
-  }
-
-  function initBuffers() {
-    if (cubeBuffer) return;
-    cubeBuffer = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, cubeBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, cube, gl.STATIC_DRAW);
-    sphereBuffer = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, sphereBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, sphere, gl.STATIC_DRAW);
-    cylinderBuffer = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, cylinderBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, cylinder, gl.STATIC_DRAW);
-  }
-
-  function multiply(a, b) {
-    var out = new Float32Array(16);
-    for (var c = 0; c < 4; c++) {
-      for (var r = 0; r < 4; r++) {
-        out[c * 4 + r] =
-          a[0 * 4 + r] * b[c * 4 + 0] +
-          a[1 * 4 + r] * b[c * 4 + 1] +
-          a[2 * 4 + r] * b[c * 4 + 2] +
-          a[3 * 4 + r] * b[c * 4 + 3];
-      }
-    }
-    return out;
-  }
-
-  function perspective(fov, aspect, near, far) {
-    var f = 1 / Math.tan(fov / 2);
-    var out = new Float32Array(16);
-    out[0] = f / aspect;
-    out[5] = f;
-    out[10] = (far + near) / (near - far);
-    out[11] = -1;
-    out[14] = (2 * far * near) / (near - far);
-    return out;
-  }
-
-  // the rotation arrives row major: the columns are the frame's right, up
-  // and look axes, and g3d looks down the negative look axis. the view matrix
-  // is that frame inverted, so its rows are those columns.
-  function viewMatrix(camera) {
-    var r = camera.rotation;
-    var t = camera.position;
-    return new Float32Array([
-      r[0], r[3], r[6], 0,
-      r[1], r[4], r[7], 0,
-      r[2], r[5], r[8], 0,
-      -(r[0]*t[0] + r[3]*t[1] + r[6]*t[2]),
-      -(r[1]*t[0] + r[4]*t[1] + r[7]*t[2]),
-      -(r[2]*t[0] + r[5]*t[1] + r[8]*t[2]),
-      1
-    ]);
-  }
-
-  function modelMatrix(part) {
-    var r = part.rotation;
-    var p = part.position;
-    var s = part.size;
-    // each column is a part axis, scaled by that axis of the size
-    return new Float32Array([
-      r[0] * s[0], r[3] * s[0], r[6] * s[0], 0,
-      r[1] * s[1], r[4] * s[1], r[7] * s[1], 0,
-      r[2] * s[2], r[5] * s[2], r[8] * s[2], 0,
-      p[0], p[1], p[2], 1
-    ]);
-  }
-
-  function hexColor(hex) {
-    return [
-      parseInt(hex.slice(1, 3), 16) / 255,
-      parseInt(hex.slice(3, 5), 16) / 255,
-      parseInt(hex.slice(5, 7), 16) / 255
-    ];
-  }
-
-  // a place is mostly thin walls, so the camera often ends up on the far side
-  // of one. clip the boom to the first part the line from the character to the
-  // camera passes through.
-  function rayHitsBox(origin, direction, maxDistance, part) {
-    var box = part.corners;
-    var low = [Infinity, Infinity, Infinity];
-    var high = [-Infinity, -Infinity, -Infinity];
-    for (var corner = 0; corner < 8; corner++) {
-      for (var axis = 0; axis < 3; axis++) {
-        low[axis] = Math.min(low[axis], box[corner * 3 + axis]);
-        high[axis] = Math.max(high[axis], box[corner * 3 + axis]);
-      }
-    }
-    var near = 0;
-    var far = maxDistance;
-    for (var i = 0; i < 3; i++) {
-      var d = direction[i];
-      var o = origin[i];
-      if (Math.abs(d) < 1e-6) {
-        if (o < low[i] || o > high[i]) return false;
-        continue;
-      }
-      var t1 = (low[i] - o) / d;
-      var t2 = (high[i] - o) / d;
-      if (t1 > t2) { var swap = t1; t1 = t2; t2 = swap; }
-      near = Math.max(near, t1);
-      far = Math.min(far, t2);
-      if (near > far) return false;
-    }
-    return far > 0 && near < maxDistance;
-  }
-
-  function clampCamera(camera, focus, parts) {
-    var offset = [
-      camera.position[0] - focus[0],
-      camera.position[1] - focus[1],
-      camera.position[2] - focus[2]
-    ];
-    var length = Math.hypot(offset[0], offset[1], offset[2]);
-    if (length < 0.01) return camera;
-    var direction = [offset[0] / length, offset[1] / length, offset[2] / length];
-
-    var closest = length;
-    for (var i = 0; i < parts.length; i++) {
-      var part = parts[i];
-      if (!part.corners || part.transparency > 0.6) continue;
-      if (!rayHitsBox(focus, direction, closest, part)) continue;
-      // step inside the hit a little so the near plane doesn't poke through
-      for (var d = 0.4; d < closest; d += 0.25) {
-        if (rayHitsBox(focus, direction, d, part)) {
-          closest = Math.max(0.6, d - 0.3);
-          break;
-        }
-      }
-    }
-
-    if (closest < length) {
-      closest = Math.max(2.2, closest);
-      camera.position = [
-        focus[0] + direction[0] * closest,
-        focus[1] + direction[1] * closest,
-        focus[2] + direction[2] * closest
-      ];
-    }
-    return camera;
-  }
-
-  function inView(part, viewProj) {
-    var box = part.corners;
-    var minX = 1, maxX = -1, minY = 1, maxY = -1, minZ = 1, maxZ = -1;
-    for (var corner = 0; corner < 8; corner++) {
-      var x = box[corner * 3], y = box[corner * 3 + 1], z = box[corner * 3 + 2];
-      var cx = viewProj[0] * x + viewProj[4] * y + viewProj[8] * z + viewProj[12];
-      var cy = viewProj[1] * x + viewProj[5] * y + viewProj[9] * z + viewProj[13];
-      var cz = viewProj[2] * x + viewProj[6] * y + viewProj[10] * z + viewProj[14];
-      var cw = viewProj[3] * x + viewProj[7] * y + viewProj[11] * z + viewProj[15];
-      if (cw < 0.1) continue;
-      cx /= cw; cy /= cw; cz /= cw;
-      if (cx < minX) minX = cx;
-      if (cx > maxX) maxX = cx;
-      if (cy < minY) minY = cy;
-      if (cy > maxY) maxY = cy;
-      if (cz < minZ) minZ = cz;
-      if (cz > maxZ) maxZ = cz;
-    }
-    return maxX > -1.05 && minX < 1.05 && maxY > -1.05 && minY < 1.05 && minZ < 1.05;
-  }
-
-  function drawScene() {
-    var width = Math.max(1, Math.floor(canvas.clientWidth * (window.devicePixelRatio || 1)));
-    var height = Math.max(1, Math.floor(canvas.clientHeight * (window.devicePixelRatio || 1)));
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
-    }
-
-    initGL();
-    initBuffers();
-
-    gl.viewport(0, 0, width, height);
-    gl.clearColor(0.55, 0.68, 0.82, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(program);
-
-    if (!scene) return;
-
-    var head = null;
-    for (var i = 0; i < scene.parts.length; i++) {
-      if (scene.parts[i].name === 'Head') { head = scene.parts[i]; break; }
-    }
-    if (head) {
-      // look from just behind the head, and never closer than a couple of
-      // studs so the camera doesn't end up inside the character
-      var behind = [
-        scene.camera.position[0] - head.position[0],
-        scene.camera.position[1] - head.position[1],
-        scene.camera.position[2] - head.position[2]
-      ];
-      var length = Math.hypot(behind[0], behind[1], behind[2]) || 1;
-      var focus = [
-        head.position[0] + behind[0] / length * 1.5,
-        head.position[1] + behind[1] / length * 1.5,
-        head.position[2] + behind[2] / length * 1.5
-      ];
-      clampCamera(scene.camera, focus, scene.parts);
-    }
-
-    var projection = perspective(scene.camera.fieldOfView, width / height, 0.1, 2000);
-    var viewProj = multiply(projection, viewMatrix(scene.camera));
-    gl.uniformMatrix4fv(uniforms.viewProj, false, viewProj);
-    gl.uniform3f(uniforms.lightDir, 0.4, 0.9, 0.35);
-    gl.enableVertexAttribArray(attribs.pos);
-
-    var camera = scene.camera.position;
-    var clear = [];
-    var seeThrough = [];
-    for (var i = 0; i < scene.parts.length; i++) {
-      var part = scene.parts[i];
-      if (part.transparency > 0.99) continue;
-      if (!inView(part, viewProj)) continue;
-      (part.transparency > 0.01 ? seeThrough : clear).push(part);
-    }
-
-    // transparent parts blend back to front, so sort them by distance
-    var depth = function (part) {
-      var dx = part.position[0] - camera[0];
-      var dy = part.position[1] - camera[1];
-      var dz = part.position[2] - camera[2];
-      return dx * dx + dy * dy + dz * dz;
-    };
-    seeThrough.sort(function (a, b) { return depth(b) - depth(a); });
-
-    var drawPart = function (part) {
-      var geometry = geometryFor(part);
-      gl.bindBuffer(gl.ARRAY_BUFFER, geometry.buffer);
-      gl.vertexAttribPointer(attribs.pos, 3, gl.FLOAT, false, 0, 0);
-
-      var color = hexColor(part.color);
-      gl.uniform3f(uniforms.color, color[0], color[1], color[2]);
-      gl.uniform1f(uniforms.alpha, 1 - part.transparency);
-      gl.uniformMatrix4fv(uniforms.model, false, modelMatrix(part));
-      gl.drawArrays(gl.TRIANGLES, 0, geometry.count);
-    };
-
-    clear.forEach(drawPart);
-
-    if (seeThrough.length) {
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.depthMask(false);
-      seeThrough.forEach(drawPart);
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
-    }
-
-    gl.disableVertexAttribArray(attribs.pos);
-  }
-
-  // ---- input -----------------------------------------------------------
-
-  var pointerLocked = false;
-  var lastCursor = { x: 0, y: 0 };
-
-  function sendKey(event, down) {
-    if (!running) return;
-    // escape is left to the browser: it releases pointer lock, and forwarding
-    // it would also hit the engine's pause accelerator with no way back
-    if (event.key === 'Escape') return;
-    var key = event.key.length === 1 ? event.key.toLowerCase().charCodeAt(0) :
-      ({ ' ': 32, ArrowUp: 273, ArrowDown: 274, ArrowRight: 275, ArrowLeft: 276 }[event.key] || 0);
-    if (key === 32) event.preventDefault();
-    if (!key) return;
-    engineCall('rbx_key', '', ['number', 'number', 'number', 'number', 'number'],
-      [key, down ? 1 : 0, event.shiftKey ? 1 : 0, event.ctrlKey ? 1 : 0, event.altKey ? 1 : 0]);
-  }
-
-  window.addEventListener('keydown', function (event) {
-    if (event.repeat) return;
-    sendKey(event, true);
-  });
-  window.addEventListener('keyup', function (event) { sendKey(event, false); });
-
-  function cursorFromEvent(event) {
-    var rect = canvas.getBoundingClientRect();
-    return {
-      x: (event.clientX - rect.left) * (canvas.clientWidth / rect.width),
-      y: (event.clientY - rect.top) * (canvas.clientHeight / rect.height)
-    };
-  }
-
-  function requestPlay() {
-    if (!running) return;
-    hintEl.textContent = 'pointer locked';
-    canvas.focus();
-    if (canvas.requestPointerLock) canvas.requestPointerLock();
-  }
-
-  canvas.addEventListener('mousedown', function (event) {
-    if (!running) return;
-    // move the button through either way, so holding right still enters
-    // mouselook on the very click that grabs the mouse
-    engineCall('rbx_pointer_button', '', ['number', 'number'], [1, event.button]);
-    if (!pointerLocked) requestPlay();
-  });
-  window.addEventListener('mouseup', function (event) {
-    if (!running) return;
-    engineCall('rbx_pointer_button', '', ['number', 'number'], [0, event.button]);
-  });
-  window.addEventListener('mousemove', function (event) {
-    if (!running) return;
-    if (pointerLocked) {
-      // under lock the browser reports only movement, so advance our own
-      // cursor and send it: the engine turns movement since the last event
-      // into the look delta
-      lastCursor.x += event.movementX;
-      lastCursor.y += event.movementY;
-      engineCall('rbx_pointer_move', '', ['number', 'number'], [lastCursor.x, lastCursor.y]);
-    } else {
-      var point = cursorFromEvent(event);
-      lastCursor = point;
-      engineCall('rbx_pointer_move', '', ['number', 'number'], [point.x, point.y]);
-    }
-  });
-  canvas.addEventListener('wheel', function (event) {
-    if (!running) return;
-    event.preventDefault();
-    engineCall('rbx_wheel', '', ['number'], [event.deltaY < 0 ? 1 : 0]);
-  }, { passive: false });
-
-  document.addEventListener('pointerlockchange', function () {
-    pointerLocked = document.pointerLockElement === canvas;
-    if (pointerLocked) {
-      overlay.hidden = true;
-      hintEl.textContent = 'esc to release';
-      lastCursor = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 };
-      engineCall('rbx_pointer_move', '', ['number', 'number'], [lastCursor.x, lastCursor.y]);
-      engineCall('rbx_viewport', '', ['number', 'number'], [canvas.clientWidth, canvas.clientHeight]);
-    } else if (running) {
-      overlay.hidden = false;
-      overlayText.textContent = 'paused. click back in to keep playing.';
-      resumeBtn.hidden = false;
-      hintEl.textContent = 'click to play';
-      lastCursor = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 };
-      engineCall('rbx_pointer_move', '', ['number', 'number'], [lastCursor.x, lastCursor.y]);
-    }
-  });
-
-  // right click is the classic mouselook button, and never opens a menu
-  canvas.addEventListener('contextmenu', function (event) { event.preventDefault(); });
-
-  // ---- touch -----------------------------------------------------------
-
-  var coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-  var stick = document.getElementById('stick');
-  var stickKnob = document.getElementById('stick-knob');
-  var jumpButton = document.getElementById('jump');
-  var stickPointer = null;
-  var lookPointer = null;
-  var lookLast = { x: 0, y: 0 };
-  var stickKeys = { up: false, down: false, left: false, right: false };
-
-  if (coarsePointer) {
-    stick.hidden = false;
-    jumpButton.hidden = false;
-    hintEl.textContent = 'drag to look';
-  }
-
-  function press(key, down) {
-    engineCall('rbx_key', '', ['number', 'number', 'number', 'number', 'number'],
-      [key, down ? 1 : 0, 0, 0, 0]);
-  }
-
-  function setStickKey(name, down) {
-    // the stick walks with the same keys a keyboard would send
-    var keys = { up: 119, down: 115, left: 97, right: 100 };
-    if (stickKeys[name] === down) return;
-    stickKeys[name] = down;
-    press(keys[name], down);
-  }
-
-  function updateStick(event) {
-    var rect = stick.getBoundingClientRect();
-    var centerX = rect.left + rect.width / 2;
-    var centerY = rect.top + rect.height / 2;
-    var dx = event.clientX - centerX;
-    var dy = event.clientY - centerY;
-    var reach = rect.width / 2 - 18;
-    var length = Math.hypot(dx, dy);
-    if (length > reach) {
-      dx = dx / length * reach;
-      dy = dy / length * reach;
-    }
-    stickKnob.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
-
-    var dead = reach * 0.35;
-    setStickKey('up', dy < -dead);
-    setStickKey('down', dy > dead);
-    setStickKey('left', dx < -dead);
-    setStickKey('right', dx > dead);
-  }
-
-  function releaseStick() {
-    stickPointer = null;
-    stickKnob.style.transform = '';
-    setStickKey('up', false);
-    setStickKey('down', false);
-    setStickKey('left', false);
-    setStickKey('right', false);
-  }
-
-  function releaseLook() {
-    if (lookPointer === null) return;
-    lookPointer = null;
-    engineCall('rbx_pointer_button', '', ['number', 'number'], [0, 2]);
-  }
-
-  // touches that start on the stick element itself are for the stick
-  stick.addEventListener('pointerdown', function (event) {
-    if (!running) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (stickPointer !== null) return;
-    stickPointer = event.pointerId;
-    if (stick.setPointerCapture && event.pointerId !== undefined) {
-      try { stick.setPointerCapture(event.pointerId); } catch (error) { /* capture is best effort */ }
-    }
-    updateStick(event);
-  });
-  stick.addEventListener('pointermove', function (event) {
-    if (event.pointerId !== stickPointer) return;
-    event.preventDefault();
-    updateStick(event);
-  });
-
-  canvas.addEventListener('pointerdown', function (event) {
-    if (event.pointerType !== 'touch' || !running) return;
-    event.preventDefault();
-    // left part of the screen drives the stick, everything else looks around
-    if (event.clientX < canvas.clientWidth * 0.45) {
-      stickPointer = event.pointerId;
-      stickKnob.style.transform = '';
-      updateStick(event);
-    } else {
-      lookPointer = event.pointerId;
-      lookLast = { x: event.clientX, y: event.clientY };
-      engineCall('rbx_pointer_button', '', ['number', 'number'], [1, 2]);
-    }
-  });
-
-  canvas.addEventListener('pointermove', function (event) {
-    if (event.pointerType !== 'touch') return;
-    if (event.pointerId === stickPointer) {
-      event.preventDefault();
-      updateStick(event);
-    } else if (event.pointerId === lookPointer) {
-      event.preventDefault();
-      lastCursor.x += event.clientX - lookLast.x;
-      lastCursor.y += event.clientY - lookLast.y;
-      lookLast = { x: event.clientX, y: event.clientY };
-      engineCall('rbx_pointer_move', '', ['number', 'number'], [lastCursor.x, lastCursor.y]);
-    }
-  });
-
-  function endTouch(event) {
-    if (event.pointerId === stickPointer) releaseStick();
-    if (event.pointerId === lookPointer) releaseLook();
-  }
-  canvas.addEventListener('pointerup', endTouch);
-  canvas.addEventListener('pointercancel', endTouch);
-  stick.addEventListener('pointerup', endTouch);
-  stick.addEventListener('pointercancel', endTouch);
-
-  jumpButton.addEventListener('pointerdown', function (event) {
-    event.preventDefault();
-    // keep hold of the touch even if the thumb slides off the button
-    if (jumpButton.setPointerCapture && event.pointerId !== undefined) {
-      try { jumpButton.setPointerCapture(event.pointerId); } catch (error) { /* capture is best effort */ }
-    }
-    press(32, true);
-  });
-  jumpButton.addEventListener('pointerup', function () { press(32, false); });
-  jumpButton.addEventListener('pointercancel', function () { press(32, false); });
-
-  // ---- session ---------------------------------------------------------
-
-  function resize() {
-    if (running) {
-      engineCall('rbx_viewport', '', ['number', 'number'], [canvas.clientWidth, canvas.clientHeight]);
-    }
-  }
-  window.addEventListener('resize', resize);
-
-  // a place document can be hundreds of kilobytes, more than the wasm stack
-  // can hold, so hand the engine a heap pointer instead of a ccall string
-  function startSession(xml) {
-    var bytes = new TextEncoder().encode(xml);
-    var ptr = Module._malloc(bytes.length + 1);
-    try {
-      Module.HEAPU8.set(bytes, ptr);
-      Module.HEAPU8[ptr + bytes.length] = 0;
-      return engineCall('rbx_play_start', 'string', ['number'], [ptr]);
-    } finally {
-      Module._free(ptr);
-    }
-  }
-
-  function startPlace(xml, label) {
-    if (!engineReady) {
-      if (window.__rbxLoadFailed) {
-        engineFailed('the engine did not download. check that openrbx.js and openrbx.wasm are next to this page.');
-        return;
-      }
-      // still starting up: wait for it rather than reaching into wasm memory
-      waitingOnEngine = true;
-      waitingLabel = label;
-      busy(true, 'starting the engine…');
-      whenReady(
-        function () {
-          waitingOnEngine = false;
-          startPlace(xml, label);
-        },
-        function () { waitingOnEngine = false; }
-      );
-      return;
-    }
-
-    busy(true, 'loading ' + label + '…');
-    showLoading('loading ' + label + '…');
+  function loadPlace(xml) {
+    busy(true);
+    setStatus('loading…');
+    treeEl.textContent = '';
+    logEl.textContent = '';
+    summaryEl.textContent = '';
     setTimeout(function () {
       try {
-        var result = JSON.parse(startSession(xml));
-        if (!result.ok) {
-          busy(false);
-          overlayText.textContent = 'that place did not load. check the message and try another file.';
-          engineLog(result, true);
+        var bytes = new TextEncoder().encode(xml);
+        var ptr = Module._malloc(bytes.length + 1);
+        Module.HEAPU8.set(bytes, ptr);
+        Module.HEAPU8[ptr + bytes.length] = 0;
+        var raw = Module.ccall('rbx_load_place', 'string', ['number', 'number'], [ptr, 1]);
+        Module._free(ptr);
+        var report = JSON.parse(raw);
+        renderLog(report.log || '');
+        if (report.error) {
+          setStatus(report.error, true);
           return;
         }
-        running = true;
+        var count = { value: 0 };
+        renderTree(report.tree, 0, count);
+        summaryEl.textContent = report.instanceCount + ' instances';
+        setStatus('loaded.');
+      } catch (e) {
+        setStatus(String(e), true);
+      } finally {
         busy(false);
-        overlay.hidden = true;
-        resumeBtn.hidden = true;
-        engineCall('rbx_input_attach', '', [], []);
-        resize();
-        engineCall('rbx_viewport', '', ['number', 'number'], [canvas.clientWidth, canvas.clientHeight]);
-        lastFrame = performance.now();
-        requestAnimationFrame(tick);
-        showToast(label + ' loaded');
-      } catch (error) {
-        busy(false);
-        showToast(String(error), true);
       }
     }, 0);
   }
 
-  function tick(now) {
-    if (!running) return;
-    var dt = Math.min(1 / 20, Math.max(1 / 240, (now - lastFrame) / 1000)) || 1 / 60;
-    lastFrame = now;
-
-    if (!engineReady) { running = false; return; }
-
-    var report = engineCall('rbx_step', 'string', ['number'], [dt]);
-    if (report && report.length > 2) {
-      try {
-        engineLog(JSON.parse(report), false);
-      } catch (error) { /* a malformed frame report is not worth breaking over */ }
-    }
-
-    var sceneReport = engineCall('rbx_scene', 'string', [], []);
-    if (sceneReport) {
-      try {
-        scene = JSON.parse(sceneReport);
-        if (scene && scene.parts) partsEl.textContent = scene.parts.length;
-        drawScene();
-      } catch (error) {
-        // one bad frame report is not worth a toast on every frame
-      }
-    }
-
-    frameTimes.push(now);
-    while (frameTimes.length && frameTimes[0] < now - 1000) frameTimes.shift();
-    fpsEl.textContent = frameTimes.length;
-
-    requestAnimationFrame(tick);
-  }
-
-  sampleBtn.addEventListener('click', function () {
-    if (running) return;
-    fetch('sample.xml')
-      .then(function (response) {
-        if (!response.ok) throw new Error('sample place is missing: ' + response.status);
-        return response.text();
-      })
-      .then(function (xml) { startPlace(xml, 'sample place'); })
-      .catch(function (error) {
-        busy(false);
-        showToast(error.message, true);
-      });
+  openBtn.addEventListener('click', function () {
+    fileInput.click();
   });
 
-  openBtn.addEventListener('click', function () { fileInput.click(); });
   fileInput.addEventListener('change', function () {
     var file = fileInput.files && fileInput.files[0];
     if (!file) return;
     var reader = new FileReader();
-    reader.onload = function () { startPlace(String(reader.result), file.name); };
-    reader.onerror = function () { showToast('could not read that file', true); };
+    reader.onload = function () {
+      loadPlace(String(reader.result));
+    };
     reader.readAsText(file);
     fileInput.value = '';
   });
 
-  resumeBtn.addEventListener('click', requestPlay);
-  overlay.addEventListener('click', function (event) {
-    if (event.target === overlay && running) requestPlay();
-  });
-
-  document.addEventListener('visibilitychange', function () {
-    lastFrame = performance.now();
+  var sampleRequested = false;
+  sampleBtn.addEventListener('click', function () {
+    if (sampleRequested) return;
+    sampleRequested = true;
+    busy(true);
+    setStatus('fetching sample place…');
+    fetch('sample.xml')
+      .then(function (response) {
+        if (!response.ok) throw new Error('sample.xml is missing: ' + response.status);
+        return response.text();
+      })
+      .then(function (xml) {
+        loadPlace(xml);
+      })
+      .catch(function (e) {
+        setStatus(e.message, true);
+      })
+      .finally(function () {
+        busy(false);
+        sampleRequested = false;
+      });
   });
 })();
 </script>
-<script>
-  (function () {
-    var script = document.createElement('script');
-    script.src = 'openrbx.js' + (window.__rbxBuild ? '?b=' + window.__rbxBuild : '');
-    script.async = true;
-    script.onerror = function () {
-      window.__rbxLoadFailed = true;
-      if (window.__rbxEngineFailed) window.__rbxEngineFailed('the engine did not download. check that openrbx.js and openrbx.wasm are next to this page.');
-    };
-    document.body.appendChild(script);
-  })();
-</script>
+<script async src="openrbx.js"></script>
 </body>
 </html>
