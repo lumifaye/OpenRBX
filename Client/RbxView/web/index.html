@@ -177,7 +177,12 @@
 (function () {
   var canvas = document.getElementById('stage');
   var overlay = document.getElementById('overlay');
+  // filled in by the build with this build's fingerprint
+  window.__rbxBuild = '__BUILD__';
+  if (window.__rbxBuild.indexOf('__BUILD') === 0) window.__rbxBuild = '';
+
   var overlayText = document.getElementById('overlay-text');
+  var controlsText = document.getElementById('controls-text');
   var toast = document.getElementById('toast');
   var fpsEl = document.getElementById('hud-fps');
   var partsEl = document.getElementById('hud-parts');
@@ -195,6 +200,10 @@
   var toastTimer = 0;
 
   var Module = {
+    // a failure anywhere in the runtime must surface, not leave a dead page
+    onAbort: function (reason) {
+      engineFailed('the engine stopped: ' + (reason || 'unknown error') + '. reload the page to try again.');
+    },
     onRuntimeInitialized: function () {
       engineReady = true;
       window.__rbxReady = true;
@@ -202,9 +211,16 @@
       sampleBtn.disabled = false;
       openBtn.disabled = false;
       overlayText.textContent = startHint;
+      toast.hidden = true;
+
       var waiting = engineWaiting;
       engineWaiting = [];
-      for (var i = 0; i < waiting.length; i++) waiting[i].callback();
+      if (waiting.length) {
+        for (var i = 0; i < waiting.length; i++) waiting[i].callback();
+      } else if (!waitingOnEngine) {
+        overlayText.textContent = startHint;
+        controlsText.hidden = true;
+      }
     }
   };
   window.Module = Module;
@@ -212,7 +228,7 @@
   var engineReady = false;
   var engineWaiting = [];
   var readyTimeout = 0;
-  var startHint = document.getElementById('controls-text').textContent;
+  var startHint = controlsText.textContent;
 
   // nothing may touch wasm memory before the runtime is up, so every session
   // entry point waits here first
@@ -231,14 +247,25 @@
     for (var i = 0; i < waiting.length; i++) {
       if (waiting[i].fail) waiting[i].fail(reason);
     }
-    busy(false);
+    busy(true, reason);
+    // the card may be hidden because a session is running: a failure has to
+    // become visible, not just be written into a card nobody can see
+    overlay.hidden = false;
     overlayText.textContent = reason;
+    controlsText.hidden = true;
     resumeBtn.hidden = true;
+    hintEl.textContent = 'reload to play';
     showToast(reason, true);
   }
 
   readyTimeout = setTimeout(function () {
-    if (!engineReady) engineFailed('the engine is taking longer than usual. reload the page to try again.');
+    if (engineReady) return;
+    if (waitingOnEngine) {
+      // still downloading what they asked for: say so, keep waiting
+      overlayText.textContent = 'the engine is still downloading, this can take a minute on a slow connection.';
+      return;
+    }
+    engineFailed('the engine is taking longer than usual. reload the page to try again.');
   }, 45000);
 
   // the script that loads the engine reports back here if it cannot download
@@ -248,6 +275,12 @@
   // reach into wasm memory before the runtime exists
   function engineCall(name, returnType, argTypes, args) {
     if (!engineReady) return returnType === 'string' ? '' : 0;
+    // a name the engine does not export would abort the whole runtime, so
+    // answer it here instead of letting wasm assert
+    if (typeof Module['_' + name] !== 'function') {
+      console.warn('engine has no export named ' + name + ', ignoring the call');
+      return returnType === 'string' ? '' : 0;
+    }
     return Module.ccall(name, returnType, argTypes, args);
   }
 
@@ -258,6 +291,9 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { toast.hidden = true; }, 6000);
   }
+
+  var waitingOnEngine = false;
+  var waitingLabel = '';
 
   function busy(state, label) {
     sampleBtn.disabled = state;
@@ -270,6 +306,15 @@
     var log = (report && report.log) || '';
     if (!log) return;
     showToast(log, isError || !!(report && report.ok === false));
+  }
+
+  function showLoading(text) {
+    // a place is still being parsed: muted, not an error
+    toast.textContent = text;
+    toast.classList.remove('error');
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.hidden = true; }, 6000);
   }
 
   // ---- rendering -------------------------------------------------------
@@ -907,16 +952,21 @@
         return;
       }
       // still starting up: wait for it rather than reaching into wasm memory
+      waitingOnEngine = true;
+      waitingLabel = label;
       busy(true, 'starting the engine…');
       whenReady(
-        function () { startPlace(xml, label); },
-        function () { /* engineFailed already reported it */ }
+        function () {
+          waitingOnEngine = false;
+          startPlace(xml, label);
+        },
+        function () { waitingOnEngine = false; }
       );
       return;
     }
 
     busy(true, 'loading ' + label + '…');
-    showToast('');
+    showLoading('loading ' + label + '…');
     setTimeout(function () {
       try {
         var result = JSON.parse(startSession(xml));
@@ -948,6 +998,8 @@
     var dt = Math.min(1 / 20, Math.max(1 / 240, (now - lastFrame) / 1000)) || 1 / 60;
     lastFrame = now;
 
+    if (!engineReady) { running = false; return; }
+
     var report = engineCall('rbx_step', 'string', ['number'], [dt]);
     if (report && report.length > 2) {
       try {
@@ -955,12 +1007,15 @@
       } catch (error) { /* a malformed frame report is not worth breaking over */ }
     }
 
-    try {
-      scene = JSON.parse(engineCall('rbx_scene', 'string', [], []));
-      if (scene && scene.parts) partsEl.textContent = scene.parts.length;
-      drawScene();
-    } catch (error) {
-      showToast(String(error), true);
+    var sceneReport = engineCall('rbx_scene', 'string', [], []);
+    if (sceneReport) {
+      try {
+        scene = JSON.parse(sceneReport);
+        if (scene && scene.parts) partsEl.textContent = scene.parts.length;
+        drawScene();
+      } catch (error) {
+        // one bad frame report is not worth a toast on every frame
+      }
     }
 
     frameTimes.push(now);
@@ -1008,7 +1063,7 @@
 <script>
   (function () {
     var script = document.createElement('script');
-    script.src = 'openrbx.js';
+    script.src = 'openrbx.js' + (window.__rbxBuild ? '?b=' + window.__rbxBuild : '');
     script.async = true;
     script.onerror = function () {
       window.__rbxLoadFailed = true;
