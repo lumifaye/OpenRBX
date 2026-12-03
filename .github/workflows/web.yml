@@ -1,0 +1,69 @@
+name: Web
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  web:
+    name: 'WASM (webgl2)'
+    runs-on: ubuntu-24.04
+
+    env:
+      EMSCRIPTEN_VERSION: '1.39.20'
+      EMSDK: ${{ github.workspace }}/.emsdk
+      # what build-wasm.sh puts the objects and the served site under
+      OUT: ${{ github.workspace }}/build/wasm
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Cache emsdk
+        id: emsdk
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.EMSDK }}
+          key: emsdk-${{ runner.os }}-${{ env.EMSCRIPTEN_VERSION }}-${{ hashFiles('build-wasm.sh') }}
+
+      - name: Install emsdk
+        if: ${{ steps.emsdk.outputs.cache-hit != 'true' }}
+        run: |
+          git clone --quiet --depth 1 https://github.com/emscripten-core/emsdk.git "$EMSDK"
+          cd "$EMSDK"
+          ./emsdk install "$EMSCRIPTEN_VERSION"
+          ./emsdk activate "$EMSCRIPTEN_VERSION"
+
+      - name: Cache objects
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.OUT }}/obj
+          key: wasm-obj-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            wasm-obj-${{ runner.os }}-
+
+      - name: Build
+        run: |
+          source "$EMSDK/emsdk_env.sh"
+          bash build-wasm.sh
+
+      - name: Check the site is complete
+        run: |
+          for f in openrbx.js openrbx.wasm index.html sample.xml; do
+            test -s "${OUT}/site/${f}" || { echo "::error::missing ${f}"; exit 1; }
+          done
+          echo "openrbx.wasm: $(du -h "${OUT}/site/openrbx.wasm" | cut -f1)"
+
+      - name: Upload site
+        uses: actions/upload-artifact@v7
+        with:
+          name: 'openrbx-web'
+          path: ${{ env.OUT }}/site
