@@ -6,7 +6,7 @@ cd "$(dirname "$0")" || exit 1
 
 export PATH=/usr/local/emsdk/upstream/emscripten:/usr/local/emsdk/node/22.16.0_64bit/bin:$PATH
 
-OUT=/usr/local/build/openrbx-wasm
+OUT=${OUT:-/usr/local/build/openrbx-wasm}
 OBJ=$OUT/obj
 LISTS=$OUT/lists
 SITE=$OUT/site
