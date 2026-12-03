@@ -2,6 +2,7 @@
 #define OGRE_VECTOR3_H
 
 #include "OgrePrerequisites.h"
+#include "OgreVector2.h"
 
 namespace Ogre {
 
