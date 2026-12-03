@@ -23,6 +23,8 @@
 #ifdef _WIN32
 #include <wincrypt.h>
 #include <windows.h>
+#elif defined(G3D_WASM)
+#include <G3D/Crypto.h>
 #else
 #include <openssl/evp.h>
 #endif
@@ -34,6 +36,8 @@ class MD5HasherImpl : public MD5Hasher
 #ifdef _WIN32
 	HCRYPTPROV hProv;
 	HCRYPTHASH hHash;
+#elif defined(G3D_WASM)
+	std::string content;
 #else
 	EVP_MD_CTX* context;
 #endif
@@ -176,6 +180,39 @@ const char* MD5HasherImpl::c_str()
 		}
 
 		delete[] hash;
+	}
+
+	return result.c_str();
+}
+
+#elif defined(G3D_WASM)
+
+MD5HasherImpl::MD5HasherImpl() = default;
+
+MD5HasherImpl::~MD5HasherImpl() = default;
+
+void MD5HasherImpl::addData(const std::string& data)
+{
+	addData(data.c_str(), data.size());
+}
+
+void MD5HasherImpl::addData(const char* data, unsigned int nBytes)
+{
+	// the G3D md5 is one-shot, so the bytes are kept until c_str()
+	content.append(data, nBytes);
+}
+
+const char* MD5HasherImpl::c_str()
+{
+	if (result.size() == 0) {
+		G3D::Crypto crypto;
+		G3D::MD5Hash digest = crypto.md5(content.data(), content.size());
+
+		for (int i = 0; i < 16; i++) {
+			char s[3];
+			std::snprintf(s, sizeof(s), "%02x", digest[i]);
+			result += s;
+		}
 	}
 
 	return result.c_str();
@@ -634,7 +671,9 @@ std::unique_ptr<std::istream> ContentProvider::getContent(ContentId ticket)
 
 ContentProvider::~ContentProvider()
 {
+#ifndef G3D_WASM
 	requestProcessor->join();
+#endif
 }
 
 std::string ContentProvider::getAssetFile(const std::string& filePath)
@@ -722,7 +761,9 @@ ContentProvider::ContentProvider()
 		StandardOut::singleton()->print(MESSAGE_WARNING, "Failed to get asset folder");
 	}
 
+#ifndef G3D_WASM
 	requestProcessor.reset(new worker_thread([this] { return processRequests(); }, "rbx_content"));
+#endif
 }
 
 } // namespace RBX
