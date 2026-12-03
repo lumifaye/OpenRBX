@@ -107,6 +107,9 @@ public:
 	size_t vertexStart;
 	size_t vertexCount;
 	HardwareVertexBufferSharedPtr hardwareShadowVolWBuffer;
+
+	/** the shadow volume path would add a w buffer here, wasm leaves the data as built */
+	void prepareForShadowVolume(void) {}
 };
 
 class IndexData
