@@ -10,6 +10,7 @@
 #include "OgrePrerequisites.h"
 #include "OgreRenderQueue.h"
 #include "OgreSceneNode.h"
+#include "OgreShadowCaster.h"
 
 namespace Ogre {
 
@@ -34,14 +35,6 @@ protected:
 class SceneManager
 {
 public:
-	enum ShadowTechnique
-	{
-		SHADOWTYPE_NONE = 0,
-		SHADOWTYPE_TEXTURE_MODULATIVE = 1,
-		SHADOWTYPE_STENCIL_ADDITIVE = 2,
-		SHADOWTYPE_STENCIL_MODULATIVE = 3
-	};
-
 	typedef std::map<String, SceneNode*> SceneNodeList;
 	typedef std::map<String, Camera*> CameraList;
 	typedef std::vector<SceneNode*> SceneNodeArray;
