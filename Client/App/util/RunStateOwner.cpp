@@ -203,11 +203,17 @@ RunService::RunService()
 
 void RunService::start()
 {
+#ifdef G3D_WASM
+	// no second thread exists, so the page steps the datamodel itself and
+	// this only marks the run state as live
+	runState = RS_RUNNING;
+#else
 	std::shared_ptr<DataModel> dataModel = shared_from(dynamic_cast<DataModel*>(getParent()));
 
 	runThread = std::thread(
 		background_function([self = shared_from(this), dataModel] { self->runProc(dataModel); }, "rbx_runProc")
 	);
+#endif
 }
 
 void RunService::raiseHeartbeat(float time, float step)
