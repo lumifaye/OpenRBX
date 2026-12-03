@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -12,6 +13,11 @@ concurrency:
 defaults:
   run:
     shell: bash
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
 
 jobs:
   web:
@@ -42,10 +48,14 @@ jobs:
           ./emsdk install "$EMSCRIPTEN_VERSION"
           ./emsdk activate "$EMSCRIPTEN_VERSION"
 
+      # objects are skipped when newer than the last source or header change,
+      # so a prefix restore carries most of a rebuild between commits
       - name: Cache objects
         uses: actions/cache@v4
         with:
-          path: ${{ env.OUT }}/obj
+          path: |
+            ${{ env.OUT }}/obj
+            ${{ env.OUT }}/stamp
           key: wasm-obj-${{ runner.os }}-${{ github.sha }}
           restore-keys: |
             wasm-obj-${{ runner.os }}-
@@ -67,3 +77,38 @@ jobs:
         with:
           name: 'openrbx-web'
           path: ${{ env.OUT }}/site
+
+      # pages serves main; a pull request only checks that the site builds
+      - name: Stage pages bundle
+        if: ${{ github.event_name != 'pull_request' && github.ref_name == 'main' }}
+        run: |
+          mkdir -p "${OUT}/pages"
+          cp -r "${OUT}/site/." "${OUT}/pages/"
+          # pages runs jekyll unless told not to, and jekyll drops leading
+          # underscore names; the engine output has none today but this keeps
+          # future files safe
+          touch "${OUT}/pages/.nojekyll"
+          ls -la "${OUT}/pages"
+
+      - name: Configure pages
+        if: ${{ github.event_name != 'pull_request' && github.ref_name == 'main' }}
+        uses: actions/configure-pages@v5
+
+      - name: Upload pages artifact
+        if: ${{ github.event_name != 'pull_request' && github.ref_name == 'main' }}
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ env.OUT }}/pages
+
+  deploy:
+    name: 'Deploy to pages'
+    if: ${{ github.event_name != 'pull_request' && github.ref_name == 'main' }}
+    needs: web
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
